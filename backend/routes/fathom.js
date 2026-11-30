@@ -1299,8 +1299,12 @@ router.post('/sync-window', requireAuth, async function (req, res) {
 router.post('/sync-history', requireAuth, async function (req, res) {
   try {
     var admin = getAdminClient();
+    var entitlement = await admin.from('backdate_entitlements').select('user_id').eq('user_id', req.user.id).maybeSingle();
+    if (entitlement.error) throw new Error('backdate entitlement lookup failed: ' + entitlement.error.message);
+    if (!entitlement.data) return res.status(403).json({ error: 'Historical sync is available only with the 30-day backdate add-on.' });
     var win = syncWindow.sanitizeWindow(req.body && req.body.window);
-    if (win !== undefined) {
+    if (win && win !== '30d') return res.status(400).json({ error: 'The purchased backdate covers the last 30 days only.' });
+    if (win === '30d') {
       await admin.from('fathom_connections')
         .update({ sync_window: win, updated_at: new Date().toISOString() })
         .eq('user_id', req.user.id);

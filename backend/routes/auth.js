@@ -7,6 +7,7 @@ const { CANONICAL_ORIGIN } = require('../config');
 const { linkTargetsSetPassword } = require('../lib/recovery-link');
 const { createRateLimiter } = require('../lib/rate-limiter');
 const { requiresSessionReset } = require('../lib/session-reset');
+const { claimBackdateEntitlement } = require('../lib/backdate-entitlement');
 
 var router = express.Router();
 
@@ -556,11 +557,13 @@ router.get('/fathom/callback', async function(req, res) {
     var existingWin = await admin.from('fathom_connections')
       .select('sync_window').eq('user_id', userId).maybeSingle();
     var keepWindow = (!existingWin.error && existingWin.data && existingWin.data.sync_window) || null;
+    var boughtBackdate = false;
+    if (!keepWindow) boughtBackdate = await claimBackdateEntitlement(admin, userId);
 
     var upsert = await admin
       .from('fathom_connections')
       .upsert({
-        sync_window:      keepWindow || '30d',
+        sync_window:      keepWindow || (boughtBackdate ? '30d' : 'none'),
         user_id:          userId,
         access_token:     data.access_token,
         refresh_token:    data.refresh_token,
@@ -727,6 +730,13 @@ router.get('/zoom/callback', async function(req, res) {
     var email = zoomInfo.email;
 
     var admin = getAdminClient();
+    var priorZoom = await admin.from('call_connections').select('initial_history_from')
+      .eq('user_id', userId).eq('provider', 'zoom').maybeSingle();
+    var initialHistoryFrom = priorZoom.data && priorZoom.data.initial_history_from;
+    if (!initialHistoryFrom) {
+      var zoomBackdate = await claimBackdateEntitlement(admin, userId);
+      initialHistoryFrom = new Date(Date.now() - (zoomBackdate ? 30 : 0) * 86400000).toISOString();
+    }
 
     // Guard: one Zoom account maps to at most one Scout user. If this Zoom
     // account (by email) is already connected to a DIFFERENT user, reject —
@@ -752,6 +762,7 @@ router.get('/zoom/callback', async function(req, res) {
         scope:                  data.scope || null,
         external_account_email: email,
         external_account_id:    zoomInfo.id,
+        initial_history_from:   initialHistoryFrom,
         connected_at:           new Date().toISOString(),
         last_sync_status:       null,
         last_sync_error:        null,

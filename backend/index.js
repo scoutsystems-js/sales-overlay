@@ -90,6 +90,10 @@ app.get('/login', function(req, res) {
   res.sendFile(path.join(__dirname, 'web', 'login.html'));
 });
 
+app.get('/checkout', function(req, res) {
+  res.sendFile(path.join(__dirname, 'web', 'checkout.html'));
+});
+
 // Pretty URL for the admin session logs page. Must register BEFORE
 // app.use('/admin', adminRoutes) so the exact-match page serve isn't
 // shadowed by the router mount.

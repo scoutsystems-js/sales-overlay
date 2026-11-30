@@ -3,6 +3,9 @@ const { createClient } = require('@supabase/supabase-js');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { CANONICAL_ORIGIN } = require('../config');
 const { buildCompanyCheckoutParams } = require('../lib/company-billing');
+const provisionUser = require('../lib/provision-user');
+const welcomeEmail = require('../lib/welcome-email');
+const { linkTargetsSetPassword } = require('../lib/recovery-link');
 
 var router = express.Router();
 var _stripeForTests = null;
@@ -44,6 +47,142 @@ function handleConfigError(err, res) {
 router.post('/checkout', requireAuth, function(_req, res) {
   res.status(410).json({ error: 'Personal checkout is retired. Ask a Scout owner to set up company billing.' });
 });
+
+function validEmail(value) {
+  return typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+function publicCheckoutInput(body) {
+  body = body || {};
+  var plan = body.plan === 'team' ? 'team' : body.plan === 'single' ? 'single' : null;
+  var email = validEmail(body.email) ? body.email.trim().toLowerCase() : null;
+  var firstName = typeof body.first_name === 'string' ? body.first_name.trim().slice(0, 60) : '';
+  var lastName = typeof body.last_name === 'string' ? body.last_name.trim().slice(0, 60) : '';
+  var closerSeats = Number(body.closer_seats);
+  var managerSeats = Number(body.manager_seats);
+  var backdate = body.backdate === true;
+  if (!plan || !email || !firstName || !lastName) throw new Error('Enter your name, email, and plan.');
+  if (!Number.isInteger(closerSeats) || !Number.isInteger(managerSeats)) throw new Error('Seat counts must be whole numbers.');
+  if (plan === 'single') {
+    closerSeats = 1; managerSeats = 0;
+  } else if (closerSeats < 1 || closerSeats > 500 || managerSeats < 1 || managerSeats > 100) {
+    throw new Error('Teams need at least one manager seat and one closer seat.');
+  }
+  return { plan: plan, email: email, first_name: firstName, last_name: lastName,
+    closer_seats: closerSeats, manager_seats: managerSeats,
+    backdate_closer_seats: backdate ? closerSeats : 0 };
+}
+
+function publicPriceIds(env, needsBackdate) {
+  if (!env.STRIPE_CLOSER_197_PRICE_ID || !env.STRIPE_MANAGER_497_PRICE_ID) {
+    throw new Error('Stripe prices are not configured.');
+  }
+  if (needsBackdate && !env.STRIPE_BACKDATE_50_PRICE_ID) {
+    throw new Error('The backdate add-on is not configured yet.');
+  }
+  return { closer: env.STRIPE_CLOSER_197_PRICE_ID, manager: env.STRIPE_MANAGER_497_PRICE_ID,
+    backdate: env.STRIPE_BACKDATE_50_PRICE_ID };
+}
+
+// Public checkout deliberately receives quantities, never prices or amounts.
+// The server maps every amount to the fixed Scout catalog and writes an intent
+// before creating Stripe's session so the paid purchase has a durable owner.
+router.post('/public/checkout', async function(req, res) {
+  try {
+    var draft = publicCheckoutInput(req.body);
+    var supabase = getSupabase();
+    var duplicate = await supabase.auth.admin.listUsers({ perPage: 1000 });
+    if (duplicate.error) throw new Error('Could not check account availability.');
+    if ((duplicate.data.users || []).some(function(u) { return (u.email || '').toLowerCase() === draft.email; })) {
+      return res.status(409).json({ error: 'An account already exists for this email. Please log in instead.' });
+    }
+    var intent = await supabase.from('checkout_intents').insert(draft).select('id').single();
+    if (intent.error) throw new Error('Could not save checkout details: ' + intent.error.message);
+    var prices = publicPriceIds(process.env, draft.backdate_closer_seats > 0);
+    var items = [{ price: prices.closer, quantity: draft.closer_seats }];
+    if (draft.manager_seats) items.push({ price: prices.manager, quantity: draft.manager_seats });
+    var params = {
+      mode: 'subscription', payment_method_types: ['card'], customer_email: draft.email,
+      line_items: items, allow_promotion_codes: false,
+      metadata: { billing_scope: 'public_checkout', checkout_intent_id: intent.data.id },
+      subscription_data: { metadata: { billing_scope: 'public_checkout', checkout_intent_id: intent.data.id } },
+      success_url: CANONICAL_ORIGIN + '/checkout?success=1',
+      cancel_url: CANONICAL_ORIGIN + '/checkout?canceled=1',
+    };
+    if (draft.backdate_closer_seats) {
+      params.subscription_data.add_invoice_items = [{ price: prices.backdate, quantity: draft.backdate_closer_seats }];
+    }
+    var session = await getStripe().checkout.sessions.create(params);
+    if (!session || !session.id || !session.url) throw new Error('Stripe did not return a checkout link.');
+    var save = await supabase.from('checkout_intents').update({ stripe_checkout_session_id: session.id })
+      .eq('id', intent.data.id).select('id').single();
+    if (save.error) throw new Error('Could not link the checkout to your order.');
+    res.json({ url: session.url });
+  } catch (err) {
+    if (handleConfigError(err, res)) return;
+    console.error('[billing] public checkout error:', err.message);
+    res.status(400).json({ error: err.message || 'Could not start checkout.' });
+  }
+});
+
+function accountProvisionDeps(admin) {
+  return {
+    createAuthUser: async function(email, password) { var r = await admin.auth.admin.createUser({ email: email, password: password, email_confirm: true }); return r.error ? { error: r.error.message } : { id: r.data.user.id }; },
+    findAuthUserByEmail: async function(email) { var r = await admin.auth.admin.listUsers({ perPage: 1000 }); var u = !r.error && (r.data.users || []).find(function(x) { return (x.email || '').toLowerCase() === email; }); return u ? { id: u.id } : null; },
+    profileExists: async function(id) { var r = await admin.from('user_profiles').select('user_id').eq('user_id', id).maybeSingle(); return !r.error && !!r.data; },
+    setPassword: async function(id, password) { var r = await admin.auth.admin.updateUserById(id, { password: password }); return r.error ? { error: r.error.message } : {}; },
+    insertProfile: async function(id, f) { var r = await admin.from('user_profiles').upsert({ user_id: id, role: f.role, managed_by: f.managed_by, billing_status: 'trial', first_name: f.firstName, last_name: f.lastName }, { onConflict: 'user_id' }); return r.error ? { error: r.error.message } : {}; },
+    deleteAuthUser: async function(id) { var r = await admin.auth.admin.deleteUser(id); return r.error ? { error: r.error.message } : {}; },
+  };
+}
+
+async function sendPaidWelcome(admin, email, firstName) {
+  if (!welcomeEmail.isConfigured()) return 'not_configured';
+  var link = await admin.auth.admin.generateLink({ type: 'recovery', email: email, options: { redirectTo: CANONICAL_ORIGIN + '/set-password' } });
+  if (link.error || !link.data || !link.data.properties || !linkTargetsSetPassword(link.data.properties.action_link)) return 'failed';
+  var sent = await welcomeEmail.sendWelcomeEmail({ firstName: firstName, email: email, actionLink: link.data.properties.action_link });
+  return sent.sent ? 'invite_sent' : 'failed';
+}
+
+async function fulfillPublicCheckout(supabase, stripe, session) {
+  var intentId = session.metadata && session.metadata.checkout_intent_id;
+  if (!intentId) throw new Error('public checkout is missing its purchase record');
+  var intent = await supabase.from('checkout_intents').select('*').eq('id', intentId).maybeSingle();
+  if (intent.error || !intent.data) throw new Error('public checkout intent was not found');
+  if (intent.data.status === 'fulfilled') return;
+  var row = intent.data;
+  var password = require('crypto').randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 20) + 'aA1!';
+  var role = row.plan === 'team' ? 'manager' : 'user';
+  var provisioned = await provisionUser(accountProvisionDeps(supabase), {
+    email: row.email, role: role, managedBy: null, firstName: row.first_name, lastName: row.last_name, password: password,
+  });
+  if (!provisioned.ok) throw new Error('paid account provision failed: ' + provisioned.error);
+  var subscription = await stripe.subscriptions.retrieve(session.subscription);
+  if (row.plan === 'team') {
+    var company = await supabase.from('company_billing').upsert({
+      company_head_id: provisioned.user_id, billing_email: row.email,
+      closer_seats: row.closer_seats, manager_seats: row.manager_seats,
+      backdate_closer_seats: row.backdate_closer_seats, backdate_assigned_seats: 0,
+      provider: 'stripe', status: subscription.status, stripe_customer_id: session.customer,
+      stripe_subscription_id: session.subscription, stripe_checkout_session_id: session.id,
+      stripe_closer_price_id: process.env.STRIPE_CLOSER_197_PRICE_ID,
+      stripe_manager_price_id: process.env.STRIPE_MANAGER_497_PRICE_ID,
+      current_period_end: new Date(subscription.current_period_end * 1000).toISOString(), updated_at: new Date().toISOString(),
+    }, { onConflict: 'company_head_id' });
+    if (company.error) throw new Error('team billing save failed: ' + company.error.message);
+  } else {
+    var personal = await supabase.from('subscriptions').upsert({ user_id: provisioned.user_id, stripe_customer_id: session.customer, stripe_subscription_id: session.subscription, status: subscription.status, current_period_end: new Date(subscription.current_period_end * 1000).toISOString(), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (personal.error) throw new Error('single-user subscription save failed: ' + personal.error.message);
+    if (row.backdate_closer_seats) {
+      var entitlement = await supabase.from('backdate_entitlements').upsert({ user_id: provisioned.user_id, source: 'single_purchase' }, { onConflict: 'user_id' });
+      if (entitlement.error) throw new Error('single-user backdate save failed: ' + entitlement.error.message);
+    }
+  }
+  var marked = await supabase.from('checkout_intents').update({ status: 'fulfilled', fulfilled_user_id: provisioned.user_id, fulfilled_at: new Date().toISOString() }).eq('id', row.id);
+  if (marked.error) throw new Error('purchase fulfillment save failed: ' + marked.error.message);
+  var emailStatus = await sendPaidWelcome(supabase, row.email, row.first_name);
+  console.log('[billing] public checkout fulfilled plan=%s user=%s welcome=%s', row.plan, provisioned.user_id, emailStatus);
+}
 
 // Owner-created company checkout for the current per-seat offer. The browser cannot send
 // a price, coupon, seat count, or customer email here: all of it comes from the
@@ -155,6 +294,10 @@ router.post('/webhook', async function(req, res) {
     switch (event.type) {
       case 'checkout.session.completed': {
         var session = event.data.object;
+        if (session.metadata && session.metadata.billing_scope === 'public_checkout') {
+          await fulfillPublicCheckout(supabase, getStripe(), session);
+          break;
+        }
         if (session.metadata && session.metadata.billing_scope === 'company') {
           var companyHeadId = session.metadata.company_head_id;
           if (!companyHeadId) throw new Error('company checkout is missing company_head_id metadata');
@@ -285,3 +428,4 @@ module.exports._setClientsForTests = function (clients) {
   _stripeForTests = clients && clients.stripe ? clients.stripe : null;
   _supabase = clients && clients.supabase ? clients.supabase : null;
 };
+module.exports._publicCheckoutInput = publicCheckoutInput;

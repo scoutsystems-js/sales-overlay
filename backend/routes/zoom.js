@@ -98,12 +98,12 @@ async function markZoomConnError(admin, userId, reason) {
 // equivalent picker yet, so this is a constant rather than a stored choice.
 var ZOOM_FIRST_SYNC_DAYS = 30;
 
-function zoomFromDate(lastSyncAtIso) {
+function zoomFromDate(lastSyncAtIso, initialHistoryFrom) {
   if (lastSyncAtIso) {
     var d = new Date(lastSyncAtIso);
     if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
   }
-  var back = new Date(Date.now() - ZOOM_FIRST_SYNC_DAYS * 86400000);
+  var back = initialHistoryFrom ? new Date(initialHistoryFrom) : new Date(Date.now() - ZOOM_FIRST_SYNC_DAYS * 86400000);
   return back.toISOString().slice(0, 10);
 }
 
@@ -119,7 +119,7 @@ async function syncZoomCalls(admin, userId, conn) {
   }
 
   // Page the recordings list (next_page_token), bounded by MAX_ZOOM_PAGES.
-  var from = zoomFromDate(conn && conn.last_sync_at);
+  var from = zoomFromDate(conn && conn.last_sync_at, conn && conn.initial_history_from);
   var token = null, pageCount = 0, allRows = [], malformedCount = 0;
   try {
     while (pageCount < MAX_ZOOM_PAGES) {
@@ -260,8 +260,8 @@ router.post('/sync', requireAuth, async function(req, res) {
     if (!conn) return res.status(404).json({ error: 'Not connected to Zoom' });
 
     // getConnection doesn't select last_sync_at; fetch it for the sync window.
-    var lsQ = await admin.from('call_connections').select('last_sync_at').eq('user_id', userId).eq('provider', 'zoom').maybeSingle();
-    if (!lsQ.error && lsQ.data) conn.last_sync_at = lsQ.data.last_sync_at;
+    var lsQ = await admin.from('call_connections').select('last_sync_at, initial_history_from').eq('user_id', userId).eq('provider', 'zoom').maybeSingle();
+    if (!lsQ.error && lsQ.data) { conn.last_sync_at = lsQ.data.last_sync_at; conn.initial_history_from = lsQ.data.initial_history_from; }
 
     var r = await syncZoomCalls(admin, userId, conn);
     if (!r.ok) {
@@ -292,7 +292,7 @@ router.post('/sync-all', async function(req, res) {
   try {
     var admin = getAdminClient();
     var connsResult = await admin.from('call_connections')
-      .select('user_id, provider, access_token, refresh_token, expires_at, last_sync_at')
+      .select('user_id, provider, access_token, refresh_token, expires_at, last_sync_at, initial_history_from')
       .eq('provider', 'zoom');
     if (connsResult.error) { console.error('[zoom] sync-all connection list failed: ' + connsResult.error.message); return res.status(500).json({ error: 'Could not load connections' }); }
     var conns = connsResult.data || [];

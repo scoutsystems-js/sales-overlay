@@ -18350,18 +18350,15 @@
   function fathomHistoryRowHtml() {
     var f = state.fathomStatus;
     if (!(f && f.connected)) return '';
-    var cur = f.sync_window || '30d';
-    var opts = [['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['all', 'All time']]
-      .map(function (o) {
-        return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-      }).join('');
+    if (f.sync_window === 'none') {
+      return '<div class="eod-row conn-row"><div class="eod-label">HISTORY</div><div class="conn-right"><span class="meta">Historical import was not included with this account.</span></div></div>';
+    }
     var busy = !!state.fathomHistorySyncing;
     return '<div class="eod-row conn-row"><div class="eod-label">HISTORY</div>'
       + '<div class="conn-right">'
-        + '<select class="role-select" id="fathomWindow"' + (busy ? ' disabled' : '') + '>' + opts + '</select>'
         + '<button class="btn-fathom-secondary" type="button" onclick="syncFathomHistory()"'
           + (busy ? ' disabled' : '') + '>' + (busy ? 'Pulling…' : 'Pull History') + '</button>'
-        + '<span class="meta">' + escapeHtml(fathomWindowCost(cur)) + '</span>'
+        + '<span class="meta">Pull your purchased last 30 days of calls.</span>'
       + '</div></div>';
   }
 

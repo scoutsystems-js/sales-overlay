@@ -18,6 +18,7 @@
 'use strict';
 
 var WINDOWS = ['30d', '90d', 'all'];
+var NO_HISTORY_WINDOW = 'none';
 
 /* ⚠ NULL = the user never chose. Existing connections are all NULL, so this
    must reproduce the OLD behaviour exactly (no created_after, 20 pages) or
@@ -53,6 +54,9 @@ function sanitizeWindow(v) {
  * finding, and "just send a very old date" is the obvious wrong fix.
  */
 function createdAfterFor(window, nowMs) {
+  if (window === NO_HISTORY_WINDOW) {
+    return new Date(typeof nowMs === 'number' ? nowMs : Date.now()).toISOString();
+  }
   var days = WINDOW_DAYS[window];
   if (!days) return null;                       // 'all' or legacy default
   var t = (typeof nowMs === 'number' ? nowMs : 0) - days * 86400000;
@@ -76,6 +80,7 @@ function windowCost(window) {
 
 module.exports = {
   WINDOWS: WINDOWS,
+  NO_HISTORY_WINDOW: NO_HISTORY_WINDOW,
   DEFAULT_WINDOW: DEFAULT_WINDOW,
   PAGE_CAP: PAGE_CAP,
   LEGACY_PAGE_CAP: LEGACY_PAGE_CAP,

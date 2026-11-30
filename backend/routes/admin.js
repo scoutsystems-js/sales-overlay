@@ -30,6 +30,7 @@ const provisionUser = require('../lib/provision-user');
 const { applyPriceFields } = require('../lib/price-fields');
 const { applyOfferFields } = require('../lib/offer-fields');   // H730
 const { normalizeCompanyBillingDraft } = require('../lib/company-billing');
+const { grantTeamBackdateEntitlement } = require('../lib/backdate-entitlement');
 const fathomRoutes = require('./fathom'); // for _loadCallsList / _parseCallListOpts (admin-pivot call list)
 
 var router = express.Router();
@@ -1107,6 +1108,11 @@ router.post('/users', requireAuth, requireRole(['manager', 'owner']), async func
     }
     var newId = prov.user_id;
     if (prov.reclaimed) console.log('[admin] create-user reclaimed a stale orphan auth row for ' + email + ' (id=' + newId + ')');
+
+    if (role === 'user' && managedBy) {
+      try { await grantTeamBackdateEntitlement(admin, managedBy, newId); }
+      catch (grantErr) { console.error('[admin] backdate entitlement was not granted for ' + newId + ': ' + grantErr.message); }
+    }
 
     // Audit the creation event — includes the name, but NEVER the temp password.
     console.log('[admin] User created: actor=%s (%s) new=%s (%s) name="%s %s" role=%s managed_by=%s',

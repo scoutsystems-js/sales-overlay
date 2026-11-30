@@ -20,7 +20,7 @@ function needsRefresh(expiresAtIso, nowMs) {
 
 async function getConnection(admin, userId, provider) {
   var q = await admin.from('call_connections')
-    .select('user_id, provider, access_token, refresh_token, expires_at, scope, external_account_email')
+    .select('user_id, provider, access_token, refresh_token, expires_at, scope, external_account_email, initial_history_from')
     .eq('user_id', userId).eq('provider', provider).maybeSingle();
   if (q.error) throw new Error('call_connections fetch: ' + q.error.message);
   return q.data || null;

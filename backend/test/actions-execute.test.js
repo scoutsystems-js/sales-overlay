@@ -141,12 +141,12 @@ test('the identity options answer with the current value and suggestions', async
   const a = fresh(); const r = await call(R.fathom, 'get', '/identity-options', {}); dbg('identity-options', r, a);
   assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.ok('current' in r.body && Array.isArray(r.body.suggestions));
 });
-test('sync without an identity says so instead of syncing; the history sync writes the window first', async () => {
+test('sync without an identity says so instead of syncing; unpaid history sync is refused', async () => {
   const a = fresh(); const r = await call(R.fathom, 'get', '/sync', {}); dbg('sync', r, a);
   assert.strictEqual(r.code, 200, JSON.stringify(r.body)); assert.strictEqual(r.body.needs_identity, true);
   const b = fresh(); const r2 = await call(R.fathom, 'post', '/sync-history', { body: { window: '90d' } }); dbg('sync-history', r2, b);
-  assert.strictEqual(r2.code, 200, JSON.stringify(r2.body));
-  assert.ok(b.writes.some((x) => x.table === 'fathom_connections' && x.op === 'update' && x.patch.sync_window), 'the window is WRITTEN before the sync: ' + JSON.stringify(b.writes));
+  assert.strictEqual(r2.code, 403, JSON.stringify(r2.body));
+  assert.match(r2.body.error, /backdate add-on/i);
 });
 test('disconnecting deletes the connection (Fathom and Zoom)', async () => {
   const a = fresh(); const r = await call(R.fathom, 'delete', '/disconnect', {}); dbg('fathom-disconnect', r, a);

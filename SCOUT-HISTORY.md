@@ -8080,3 +8080,7 @@ Knowledge Base receives the approved fixed field, selected navigation, glass lis
 ## [H789] Knowledge Base is a source library, not a coaching dashboard — September 14, 2026
 
 Justin clarified that Knowledge Base is the stored material Scout pulls from to ground feedback: scripts, offer details, winning calls, stored moments and team notes. The approved redesign treats it as a searchable source library with scope/type filters, compact inventory context, sorting and the existing resource controls. It must not become a separate coaching dashboard or surface coaching recommendations. The previous daily counter is removed from the page; Knowledge Base has no loud page-level metric. Existing upload, delete, promotion, access, source viewer and retrieval behavior remain intact.
+
+## [H790] Historical data is a paid, one-time per-closer entitlement — November 30, 2026
+
+Justin replaced the automatic first-sync backdate rule for new purchases. Scout now sells the last 30 days of historical data as a one-time $50 add-on for each closer seat. A closer who did not buy it starts from new calls only and must not see or reach a history/backdate control. A purchased entitlement is consumed when that closer first connects a recording source; reconnecting must not generate another history pull. Team purchases carry a finite count and grant one entitlement as each closer is invited. This reverses the automatic 30-day first-sync portion of H165/H606/H608/H609/H610/H041/H166/H175; their identity, privacy, date and provider rules otherwise stand.
