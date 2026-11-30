@@ -84,6 +84,22 @@ function publicPriceIds(env, needsBackdate) {
     backdate: env.STRIPE_BACKDATE_50_PRICE_ID };
 }
 
+function buildPublicCheckoutParams(draft, prices, checkoutIntentId) {
+  var items = [{ price: prices.closer, quantity: draft.closer_seats }];
+  if (draft.manager_seats) items.push({ price: prices.manager, quantity: draft.manager_seats });
+  // Checkout subscription mode supports one-time Prices in line_items. Stripe puts
+  // them on the first invoice only, keeping the $50 backdate fee out of renewals.
+  if (draft.backdate_closer_seats) items.push({ price: prices.backdate, quantity: draft.backdate_closer_seats });
+  return {
+    mode: 'subscription', payment_method_types: ['card'], customer_email: draft.email,
+    line_items: items, allow_promotion_codes: false,
+    metadata: { billing_scope: 'public_checkout', checkout_intent_id: checkoutIntentId },
+    subscription_data: { metadata: { billing_scope: 'public_checkout', checkout_intent_id: checkoutIntentId } },
+    success_url: CANONICAL_ORIGIN + '/checkout?success=1',
+    cancel_url: CANONICAL_ORIGIN + '/checkout?canceled=1',
+  };
+}
+
 // Public checkout deliberately receives quantities, never prices or amounts.
 // The server maps every amount to the fixed Scout catalog and writes an intent
 // before creating Stripe's session so the paid purchase has a durable owner.
@@ -99,19 +115,7 @@ router.post('/public/checkout', async function(req, res) {
     var intent = await supabase.from('checkout_intents').insert(draft).select('id').single();
     if (intent.error) throw new Error('Could not save checkout details: ' + intent.error.message);
     var prices = publicPriceIds(process.env, draft.backdate_closer_seats > 0);
-    var items = [{ price: prices.closer, quantity: draft.closer_seats }];
-    if (draft.manager_seats) items.push({ price: prices.manager, quantity: draft.manager_seats });
-    var params = {
-      mode: 'subscription', payment_method_types: ['card'], customer_email: draft.email,
-      line_items: items, allow_promotion_codes: false,
-      metadata: { billing_scope: 'public_checkout', checkout_intent_id: intent.data.id },
-      subscription_data: { metadata: { billing_scope: 'public_checkout', checkout_intent_id: intent.data.id } },
-      success_url: CANONICAL_ORIGIN + '/checkout?success=1',
-      cancel_url: CANONICAL_ORIGIN + '/checkout?canceled=1',
-    };
-    if (draft.backdate_closer_seats) {
-      params.subscription_data.add_invoice_items = [{ price: prices.backdate, quantity: draft.backdate_closer_seats }];
-    }
+    var params = buildPublicCheckoutParams(draft, prices, intent.data.id);
     var session = await getStripe().checkout.sessions.create(params);
     if (!session || !session.id || !session.url) throw new Error('Stripe did not return a checkout link.');
     var save = await supabase.from('checkout_intents').update({ stripe_checkout_session_id: session.id })
@@ -429,3 +433,4 @@ module.exports._setClientsForTests = function (clients) {
   _supabase = clients && clients.supabase ? clients.supabase : null;
 };
 module.exports._publicCheckoutInput = publicCheckoutInput;
+module.exports._buildPublicCheckoutParams = buildPublicCheckoutParams;

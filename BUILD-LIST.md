@@ -2,7 +2,7 @@
 
 ## Live checkout foundation — November 30, 2026
 
-Public checkout now collects the current Scout offer: one $197/month closer seat for a single account, or team-selected manager seats at $497/month and closer seats at $197/month. The optional historical-data add-on is a one-time $50 charge per closer. Only purchasers receive the corresponding 30-day first-sync entitlement; without it, historical import is hidden and refused. The remaining launch dependency is Stripe configuration in Railway: the live closer, manager, and one-time backdate price IDs plus the live secret and webhook secret.
+Public checkout now collects the current Scout offer: one $197/month closer seat for a single account, or team-selected manager seats at $497/month and closer seats at $197/month. The optional historical-data add-on is a one-time $50 charge per closer and is placed on Checkout's initial invoice only, never a renewal. Only purchasers receive the corresponding 30-day first-sync entitlement; without it, historical import is hidden and refused. Stripe Sandbox is the active test environment; before accepting real payments, replace its keys, price IDs, and webhook secret in Railway with their Live Mode equivalents and repeat the checkout test.
 
 The broader-coaching session is complete. The order below supersedes earlier next-task suggestions and historical checkpoints in this file. Tasks 1–4 are closed; the Team → Coaching reset is live.
 
