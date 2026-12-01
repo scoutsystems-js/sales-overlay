@@ -3877,6 +3877,15 @@
     @keyframes welTakeover { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.6); } 11% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(9); } }
     @media (prefers-reduced-motion: reduce) { .wel *, .wel *::before, .wel *::after { animation: none !important; } .wel-hud { opacity: 0; } .wel-reactor, .wel-takeover, .wel-loaded { display: none; } .sidebar .nav-team-menu { transition: none; } }
 
+    /* Fresh login now uses the same quiet loading signal as the rest of Scout:
+       one spinner, no ceremony or status copy. The older sequence remains in
+       source history below, but its elements are no longer rendered. */
+    .wel { background: var(--scout-site-background); cursor: default; }
+    .wel::before { content: none; display: none; }
+    .wel .spinner { position: relative; z-index: 1; width: 34px; height: 34px; border-width: 3px; }
+    .coaching-brief-loading { display: flex; justify-content: center; padding: 20px 0; }
+    .coaching-brief-loading .spinner { width: 22px; height: 22px; }
+
 
     /* ── the objection drilldown grid ────────────────────────────────────── */
     /* The drilldown's controls, inside the card rather than in a strip above it. */
@@ -7933,25 +7942,7 @@
    * These are pushed onto the overlay as CSS custom properties, so the
    * stylesheet holds no timing numbers of its own.
    */
-  var WELCOME_TIMING = {
-    hudIn: 900, lineIn: 1050, lineAt: 550,
-    orbitIn: 1150, orbitA: 450, orbitB: 900, orbitC: 1350,
-    bracketIn: 650, bracketAt: 1950,
-    readoutIn: 450, readoutLeftAt: 1900, readoutRightAt: 2180,
-    scanIn: 1650, scanAt: 2150,
-    targetIn: 820, targetA: 2380, targetB: 2780, targetC: 3180,
-    targetOut: 450, targetOutAt: 4280,
-    threadIn: 1150, threadAt: 3750,
-    apertureIn: 550, apertureAt: 3760, apertureOut: 420, apertureOutAt: 5220,
-    apertureShutter: 1250, apertureShutterAt: 3920,
-    hudFade: 4500, hudOut: 700,
-    reactorAt: 4120, reactorIn: 780, rotorAt: 4920, rotor: 580,
-    loadedAt: 6050, loadedIn: 420, loadedOut: 250,
-    takeoverAt: 6650, takeoverIn: 920, reactorOut: 320,
-    flashIn: 550, flashAt: 6780,
-    hold: 0, swipe: 160, drift: 42000, slowSpin: 28000,
-    watchdog: 9000
-  };
+  var WELCOME_TIMING = { hold: 450, swipe: 120, watchdog: 9000 };
 
   // The coaching boot still records when its initial board is ready. The
   // welcome ceremony intentionally does not read this signal: visual timing
@@ -7983,19 +7974,8 @@
   }
 
   function welcomeOverlayHtml() {
-    return '<div class="wel" id="welcomeOverlay" role="presentation">'
-      + '<div class="wel-field">'
-      + '<div class="wel-hud"><div class="wel-line"></div>'
-      + '<i class="wel-orbit wel-orbit-a"></i><i class="wel-orbit wel-orbit-b"></i><i class="wel-orbit wel-orbit-c"></i>'
-      + '<div class="wel-bracket"><i></i></div>'
-      + '<div class="wel-readout wel-readout-left">System link<b>Secure</b></div>'
-      + '<div class="wel-readout wel-readout-right">Coaching core<b>Online</b></div>'
-      + '<div class="wel-scan"></div><i class="wel-target wel-target-a"></i><i class="wel-target wel-target-b"></i><i class="wel-target wel-target-c"></i><div class="wel-thread"></div></div>'
-      + '<div class="wel-flash"></div><div class="wel-aperture"></div>'
-      + '<div class="wel-reactor"><i></i></div>'
-      + '<div class="wel-loaded">SCOUT SYSTEMS LOADED</div>'
-      + '<div class="wel-takeover"></div>'
-      + '</div></div>';
+    return '<div class="wel" id="welcomeOverlay" role="status" aria-label="Loading">'
+      + '<div class="spinner" aria-hidden="true"></div></div>';
   }
 
   /**
@@ -8075,7 +8055,7 @@
       // The board is never part of the ceremony's timing. It appears as the
       // expanding ring clears — the same handoff as the approved mock — whether
       // its data has finished loading or not.
-      var runFor = reduced ? T.hold : (T.takeoverAt + T.takeoverIn);
+      var runFor = reduced ? 0 : T.hold;
       setTimeout(function () { welcomeDismiss(node); cleanup(); }, runFor);
 
       // ⚠ THE WATCHDOG. If a timer never fires, a class never applies, or an
@@ -10461,7 +10441,7 @@
       }
       proofQuote = '<div class="coaching-brief-quick">' + quickBlocks + '</div>';
     } else if (synthesis === null || state.objectionsSynthesisLoading) {
-      proofQuote = 'Preparing your coaching focus from Scout’s saved team guidance and real closed calls.';
+      proofQuote = '<div class="coaching-brief-loading" role="status" aria-label="Loading coaching focus"><div class="spinner" aria-hidden="true"></div></div>';
     } else {
       proofQuote = 'No coaching detail found for ' + escapeHtml(focusLabel) + ' in these dates.';
     }

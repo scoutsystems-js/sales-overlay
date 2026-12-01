@@ -4,7 +4,7 @@
 
 ### Global visual ground and startup loader — November 30, 2026
 
-This deploy gives every Scout page, including public checkout, one shared charcoal ground with the lower-left green glow from the approved checkout reference. It intentionally replaces the older page-specific mesh, rings and contour artwork while preserving page content and controls. The dashboard's first-load state is now the spinner only; it remains labelled for screen readers.
+This deploy gives every Scout page, including public checkout, one shared charcoal ground with the lower-left green glow from the approved checkout reference. It intentionally replaces the older page-specific mesh, rings and contour artwork while preserving page content and controls. The dashboard's first-load state, fresh-sign-in overlay and coaching-card loading cue now use the spinner only; each remains labelled for screen readers.
 
 Public checkout now collects the current Scout offer: one $197/month closer seat for a single account, or team-selected manager seats at $497/month and closer seats at $197/month. The optional historical-data add-on is a one-time $50 charge per closer and is placed on Checkout's initial invoice only, never a renewal. Only purchasers receive the corresponding 30-day first-sync entitlement; without it, historical import is hidden and refused. A completed checkout now replaces the purchase form with an explicit setup screen: check email, set a password, then log in. Stripe Sandbox is the active test environment; before accepting real payments, replace its keys, price IDs, and webhook secret in Railway with their Live Mode equivalents and repeat the checkout test.
 

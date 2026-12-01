@@ -23,6 +23,7 @@ test('shared ground is fixed, covers the viewport, and removes retired decoratio
   assert.match(background, /background-attachment:\s*fixed/);
   assert.match(background, /background-size:\s*cover/);
   assert.match(background, /body\[data-view\]::before[\s\S]*display:\s*none\s*!important/);
+  assert.match(background, /\.observatory-hud[\s\S]*display:\s*none\s*!important/);
 });
 
 test('the dashboard starts with the spinner only', () => {

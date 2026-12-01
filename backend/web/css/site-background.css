@@ -40,3 +40,9 @@ body[data-view]::after {
   content: none !important;
   display: none !important;
 }
+
+/* Dashboard views add this SVG after the page begins rendering. It is part of
+   the retired visual treatment, so it must not sit above the shared ground. */
+body .observatory-hud {
+  display: none !important;
+}
