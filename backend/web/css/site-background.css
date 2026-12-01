@@ -1,0 +1,42 @@
+/*
+ * One visual ground for every Scout page.
+ *
+ * The background is CSS rather than a bitmap so it stays crisp at every
+ * viewport size and does not add an image request before the product loads.
+ */
+:root {
+  --scout-site-background:
+    radial-gradient(ellipse 62% 58% at -14% 108%, rgba(0, 168, 112, .58) 0%, rgba(0, 99, 65, .34) 30%, transparent 70%),
+    radial-gradient(ellipse 74% 62% at 48% -12%, rgba(42, 45, 58, .16) 0%, transparent 74%),
+    linear-gradient(135deg, #050609 0%, #0a0b11 52%, #07080c 100%);
+}
+
+html {
+  min-height: 100%;
+  background-color: #07080c;
+  background-image: var(--scout-site-background);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+body,
+body[data-view] {
+  min-height: 100vh;
+  background-color: #07080c !important;
+  background-image: var(--scout-site-background) !important;
+  background-position: center !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
+}
+
+/* Retire the prior page-specific mesh, rings, and contours behind this ground. */
+body::before,
+body::after,
+body[data-view]::before,
+body[data-view]::after {
+  content: none !important;
+  display: none !important;
+}
