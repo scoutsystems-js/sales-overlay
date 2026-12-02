@@ -13,22 +13,25 @@ test('follow-up records keep Scout outcome meanings distinct', function () {
   assert.equal(followups._recordStatus(null), 'needs_review');
 });
 
-test('closer Follow-ups is self-scoped and stores an append-only next-step history', function () {
+test('personal Follow-ups is self-scoped and stores an append-only next-step history', function () {
   const route = fs.readFileSync(path.join(__dirname, '../routes/followups.js'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, '../routes/auth.js'), 'utf8');
   const migration = fs.readFileSync(path.join(__dirname, '../migrations/084_closer_followup_updates.sql'), 'utf8');
   assert.match(route, /\.eq\('user_id', req\.user\.id\)/);
   assert.match(route, /\.eq\('user_id', userId\)/);
-  assert.match(route, /requireRole\('user'\)/);
+  assert.match(route, /requirePersonalCloserWorkspace/);
+  assert.doesNotMatch(route, /requireRole\('user'\)/);
+  assert.match(auth, /has_personal_closer_workspace/);
   assert.match(route, /\.insert\(\{ prospect_id: prospectId, user_id: req\.user\.id, body: body \}\)/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.prospect_followup_updates/);
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.doesNotMatch(migration, /cash_collected/i);
 });
 
-test('Follow-ups is a closer-only nav page with filters and call-review links', function () {
+test('Follow-ups appears for anyone with a personal closer workspace', function () {
   const html = fs.readFileSync(path.join(__dirname, '../web/dashboard.html'), 'utf8');
   assert.match(html, /id="navFollowups"/);
-  assert.match(html, /state\.me\.role === 'user'/);
+  assert.match(html, /state\.me\.has_personal_closer_workspace/);
   assert.match(html, /function renderFollowups\(\)/);
   assert.match(html, /openCallReview\(/);
   assert.match(html, /Add update/);

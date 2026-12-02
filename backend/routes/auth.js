@@ -8,6 +8,7 @@ const { linkTargetsSetPassword } = require('../lib/recovery-link');
 const { createRateLimiter } = require('../lib/rate-limiter');
 const { requiresSessionReset } = require('../lib/session-reset');
 const { claimBackdateEntitlement } = require('../lib/backdate-entitlement');
+const { hasPersonalCloserWorkspace } = require('../lib/personal-closer-workspace');
 
 var router = express.Router();
 
@@ -313,7 +314,16 @@ router.get('/me', requireAuth, async function(req, res) {
       });
       hasReps = repIds.length > 0;
     }
-    res.json({ user_id: req.user.id, email: req.user.email, role: role, has_reps: hasReps, is_managed: isManaged });
+    // This is deliberately separate from the account role. An owner who still
+    // takes calls should be able to use their own Follow-Up Center, while a
+    // manager without personal closer history should not see that workspace.
+    var personalCloserWorkspace = false;
+    try {
+      personalCloserWorkspace = await hasPersonalCloserWorkspace(admin, req.user.id);
+    } catch (workspaceError) {
+      console.error('[auth] /me personal closer workspace lookup failed:', workspaceError.message);
+    }
+    res.json({ user_id: req.user.id, email: req.user.email, role: role, has_reps: hasReps, is_managed: isManaged, has_personal_closer_workspace: personalCloserWorkspace });
   } catch (err) {
     if (handleConfigError(err, res)) return;
     console.error('[auth] /me error:', err.message);

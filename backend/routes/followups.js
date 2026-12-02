@@ -1,7 +1,8 @@
 const express = require('express');
 const { createClient } = require('@supabase/supabase-js');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 const { CHUNK } = require('../lib/chunk');
+const { hasPersonalCloserWorkspace } = require('../lib/personal-closer-workspace');
 
 const router = express.Router();
 let adminClient = null;
@@ -13,6 +14,18 @@ function admin() {
   }
   adminClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   return adminClient;
+}
+
+async function requirePersonalCloserWorkspace(req, res, next) {
+  try {
+    if (!await hasPersonalCloserWorkspace(admin(), req.user.id)) {
+      return res.status(403).json({ error: 'Follow-Up Center is available for accounts with personal closer call history.' });
+    }
+    next();
+  } catch (error) {
+    console.error('[follow-ups] personal workspace check failed:', error.message);
+    res.status(500).json({ error: 'Could not verify Follow-Up Center access' });
+  }
 }
 
 async function allRows(queryFactory) {
@@ -107,9 +120,10 @@ async function loadFollowupRecords(client, userId) {
     .sort(function (a, b) { return new Date(b.last_call_at || 0) - new Date(a.last_call_at || 0); });
 }
 
-// This is deliberately a closer workspace, not an alternate team report.
-// The route, not just the navigation, keeps manager/director accounts out.
-router.get('/', requireAuth, requireRole('user'), async function (req, res) {
+// This is deliberately a personal closer workspace, not an alternate team
+// report. A manager or owner with their own calls can use it, but every query
+// remains scoped to that signed-in person's records.
+router.get('/', requireAuth, requirePersonalCloserWorkspace, async function (req, res) {
   try {
     const records = await loadFollowupRecords(admin(), req.user.id);
     const counts = records.reduce(function (total, record) {
@@ -125,7 +139,7 @@ router.get('/', requireAuth, requireRole('user'), async function (req, res) {
   }
 });
 
-router.post('/prospects/:prospectId/updates', requireAuth, requireRole('user'), async function (req, res) {
+router.post('/prospects/:prospectId/updates', requireAuth, requirePersonalCloserWorkspace, async function (req, res) {
   const prospectId = String(req.params.prospectId || '');
   const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
   if (!body || body.length > 1200) return res.status(400).json({ error: 'Update must be between 1 and 1,200 characters.' });
@@ -147,3 +161,4 @@ router.post('/prospects/:prospectId/updates', requireAuth, requireRole('user'), 
 module.exports = router;
 module.exports._recordStatus = recordStatus;
 module.exports._loadFollowupRecords = loadFollowupRecords;
+module.exports._requirePersonalCloserWorkspace = requirePersonalCloserWorkspace;
