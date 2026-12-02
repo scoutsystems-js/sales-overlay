@@ -42,7 +42,7 @@ test('v8 prompt defines the first-person EOD summary with no AI tells', () => {
   const p = worker._buildSectionGraderPrompt(NORM, 1800, '');
   assert.ok(p.includes('"eod_summary"'), 'JSON template includes eod_summary');
   assert.ok(/first person/i.test(p), 'first-person instruction');
-  assert.ok(/2-4 sentence/i.test(p), 'length bound');
+  assert.ok(/one-to-three-sentence/i.test(p), 'length bound');
   assert.ok(/(no|without).*(coaching|self-criticism)/i.test(p), 'losses stated plainly, no coaching language');
   assert.ok(/third.person/i.test(p), 'forbids third-person narration of the closer');
 });
@@ -66,6 +66,7 @@ test('eod_summary persists as a capped string, null otherwise', () => {
   const f = worker._sanitizeEodSummary;
   assert.strictEqual(f('Spoke with Jamie about the program.'), 'Spoke with Jamie about the program.');
   assert.strictEqual(f('  padded  '), 'padded');
+  assert.strictEqual(f('One. Two. Three. Four.'), 'One. Two. Three.');
   assert.strictEqual(f(''), null);
   assert.strictEqual(f('   '), null);
   assert.strictEqual(f(123), null);

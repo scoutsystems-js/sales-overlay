@@ -163,7 +163,8 @@ const VALID_PAYMENT_STRUCTURES = require('./sales-constants').PAYMENT_STRUCTURES
 //      per-structure cash rules; (b) payment_structure field (closed-only);
 //      (c) eod_summary — first-person closer-voice EOD report summary
 //      (coaching's overall_summary untouched). Never-fabricate unchanged.
-const ANALYSIS_PROMPT_VERSION = 'v64-2026-09-18'; // v64: Discovery, Pitch and Close now preserve their own verified evidence exchanges; objection handling keeps its separate isolation sequence. Evidence only; no score, rate or outcome changes, and no re-analysis.
+const ANALYSIS_PROMPT_VERSION = 'v65-2026-12-02'; // v65: EOD summaries are capped at three sentences. Evidence only; no score, rate or outcome changes, and no re-analysis.
+const { atMostThreeSentences } = require('./three-sentence-summary');
 // v60 (2026-09-08) was: // v60: the partner objection is positional, never tonal (a post-price deferral to a person whose agreement is needed is an objection however agreeable it sounds); a pre-price concern answered well is credited to the stage where it happened. v59: the doctrine'''s stage entries read from the file at build time (the v58 hand copy deleted where the file supplies it; the record carries the doctrine hash); a prospect asking the price makes a decision due unless a located blocker; evidence strongest first with the count in the schema. v58: the stage rules the offline candidate and reviewer prompts carried, ported into the grader as prompt text (work not due is not_applicable, a score never means absent; the opening judged when the conversation starts, H762; logistics and inability are not objections). v57: the evidence bounds stated once for stage records (1-4) and context facts (unbounded), from the validator's own constants; a bad context field withholds only the stages that read it. v56: the normal grader is the sole source for validated five-stage eligibility and canonical A+–F scores. v55: unambiguous call-ending wording. v54: exact action/answer records instead of prior interpretations. v53: sentence-by-sentence evidence review. v52: one compact coaching brief, 45–65 word target. v51: scope/length preflight and original review IDs. v50: observed continuation without invented causation.
 // THE DOCTRINE PIN (cutover Stage B, 2026-09-08): the grader prompt embeds backend/doctrine/scout-doctrine.md at build
 // time, so a doctrine edit is a prompt change. test/doctrine-version-pin.test.js fails when the file no longer matches
@@ -782,7 +783,7 @@ function buildSectionGraderPrompt(normalized, durationSeconds, sellingContext, c
     '          - bnpl: the full financed amount approved on the call.',
     '          - none_stated: 0.',
     '      • The never-fabricate rule is unchanged: NEVER guess or infer an amount — only report an amount EXPLICITLY evidenced in the transcript. A price merely quoted, offered, or discussed is NOT cash collected. If no amount is actually evidenced, return 0 even for a closed call. When in doubt: 0.',
-    '  - eod_summary: a 2-4 sentence end-of-day report summary written in FIRST PERSON as the closer, as if they wrote it themselves for their team\'s Slack channel ("Spoke with X about... She\'s deciding between... I set a follow-up for Friday."). Factual and professional — names, decisions, next steps. State losses plainly with no self-criticism and no coaching language. NO AI tells: no hedging filler, and never narrate the closer in the third person — you ARE the closer\'s voice here. This is separate from overall_summary (which stays analytical).',
+    '  - eod_summary: a one-to-three-sentence end-of-day report summary written in FIRST PERSON as the closer, as if they wrote it themselves for their team\'s Slack channel ("Spoke with X about... She\'s deciding between... I set a follow-up for Friday."). Never write a fourth sentence. Factual and professional — names, decisions, next steps. State losses plainly with no self-criticism and no coaching language. NO AI tells: no hedging filler, and never narrate the closer in the third person — you ARE the closer\'s voice here. This is separate from overall_summary (which stays analytical).',
     /* ⚠⚠ THE CLASSIFIER FIELD (Justin's ruling 2026-09-03, H708): three-state, riding THIS
        read — never a third read of the same text. THE REASON IS WRITTEN BEFORE THE VERDICT
        so a wrong answer can be read as a wrong reason rather than a wrong guess. The field
@@ -1014,7 +1015,7 @@ function sanitizeQualificationCovered(v) {
 
 function sanitizeEodSummary(v) {
   if (typeof v !== 'string' || !v.trim()) return null;
-  return v.trim().slice(0, 2000);
+  return atMostThreeSentences(v).slice(0, 2000);
 }
 
 function sanitizeSection(s) {

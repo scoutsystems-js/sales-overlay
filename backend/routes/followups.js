@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { CHUNK } = require('../lib/chunk');
 const { hasPersonalCloserWorkspace } = require('../lib/personal-closer-workspace');
 const { closingLikelihood } = require('../lib/followup-likelihood');
+const { atMostThreeSentences } = require('../lib/three-sentence-summary');
 
 const router = express.Router();
 let adminClient = null;
@@ -125,7 +126,7 @@ async function loadFollowupRecords(client, userId) {
       status: recordStatus(analysis && analysis.outcome),
       last_call_at: statusCall && statusCall.call_date || null,
       last_call_id: statusCall && statusCall.id || null,
-      notes: analysis && (analysis.eod_summary || analysis.overall_summary || analysis.why_outcome) || null,
+      notes: atMostThreeSentences(analysis && (analysis.eod_summary || analysis.overall_summary || analysis.why_outcome) || null),
       closing_likelihood: closingLikelihood({
         outcome: analysis && analysis.outcome,
         buying_signal_count: buyingSignalCount,

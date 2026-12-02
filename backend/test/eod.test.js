@@ -82,3 +82,11 @@ test('summary prefill: eod_summary wins, overall_summary is the pre-v8 fallback'
   assert.strictEqual(f({ eod_summary: '', overall_summary: 'Analytical.' }), 'Analytical.');
   assert.strictEqual(f({}), null);
 });
+
+test('EOD summaries are limited to three sentences for saved and edited text', () => {
+  const f = eod._summaryPrefill;
+  assert.strictEqual(f({ eod_summary: 'One. Two. Three. Four.' }), 'One. Two. Three.');
+  const analysis = { prospect_name: 'Tasha', outcome: 'follow_up', cash_collected: 0, summary: 'One.', payment_structure: 'none_stated' };
+  const out = eod._applyEdits(analysis, { summary: 'One. Two. Three. Four.' });
+  assert.strictEqual(out.fields.summary, 'One. Two. Three.');
+});

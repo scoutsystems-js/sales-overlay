@@ -26,6 +26,7 @@ const router = express.Router();
 // longer accepts outcome edits. (No eod_edits.outcome rows existed to migrate.)
 const { nameFromTitle } = require('../lib/prospect-name');
 const { renameOnCall } = require('../lib/prospect-rename');   // H707: the EOD name field is the rename
+const { atMostThreeSentences } = require('../lib/three-sentence-summary');
 
 const EDITABLE_FIELDS = ['prospect_name', 'cash_collected', 'summary', 'payment_structure'];
 const VALUE_CAPS = { prospect_name: 200, cash_collected: 20, summary: 3000, payment_structure: 20 };
@@ -49,8 +50,9 @@ function outcomePrefill(a) {
 // EOD prefill rule (v8): the first-person eod_summary when present, falling
 // back to the analytical overall_summary for pre-v8 rows. Edits override both.
 function summaryPrefill(a) {
-  return (a && typeof a.eod_summary === 'string' && a.eod_summary.trim()) ? a.eod_summary
+  var summary = (a && typeof a.eod_summary === 'string' && a.eod_summary.trim()) ? a.eod_summary
     : ((a && a.overall_summary) || null);
+  return atMostThreeSentences(summary);
 }
 
 var _admin = null;
@@ -100,7 +102,7 @@ function applyEdits(analysis, edits) {
   var fields = {}, edited = {};
   EDITABLE_FIELDS.forEach(function (f) {
     var has = edits && Object.prototype.hasOwnProperty.call(edits, f);
-    fields[f] = has ? edits[f] : analysis[f];
+    fields[f] = f === 'summary' ? atMostThreeSentences(has ? edits[f] : analysis[f]) : (has ? edits[f] : analysis[f]);
     edited[f] = !!has;
   });
   READONLY_FIELDS.forEach(function (f) { fields[f] = analysis[f]; });
@@ -243,6 +245,7 @@ router.put('/edit', requireAuth, async function (req, res) {
     }
 
     var value = String(body.value).slice(0, VALUE_CAPS[field] || 500);
+    if (field === 'summary') value = atMostThreeSentences(value);
     var up = await admin.from('eod_edits').upsert(
       { user_id: userId, fathom_call_id: callId, field: field, value: value, updated_at: new Date().toISOString() },
       { onConflict: 'user_id,fathom_call_id,field' });
