@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const followups = require('../routes/followups');
+const { stripComments, fnBody } = require('./helpers/strip-comments');
 
 test('follow-up records keep Scout outcome meanings distinct', function () {
   assert.equal(followups._recordStatus('follow_up'), 'follow_up');
@@ -37,4 +38,29 @@ test('Follow-ups appears for anyone with a personal closer workspace', function 
   assert.match(html, /openCallReview\(/);
   assert.match(html, /Likelihood of closing/);
   assert.doesNotMatch(html, /<th>Contact<\/th>/);
+});
+
+test('Follow-ups lets a closer sort date and closing likelihood in either direction', function () {
+  const html = stripComments(fs.readFileSync(path.join(__dirname, '../web/dashboard.html'), 'utf8'));
+  assert.match(html, /followupSort: \{ key: 'date', direction: 'desc' \}/);
+  assert.match(html, /function sortFollowups\(records\)/);
+  assert.match(html, /function setFollowupSort\(key\)/);
+  assert.match(html, /followupSortHeader\('date', 'Date'\)/);
+  assert.match(html, /followupSortHeader\('likelihood', 'Likelihood of closing'\)/);
+  assert.match(html, /current\.direction === 'asc' \? 'desc' : 'asc'/);
+
+  const records = [
+    { prospect_name: 'Later', last_call_at: '2026-12-04T12:00:00Z', closing_likelihood: 8.7 },
+    { prospect_name: 'Earlier', last_call_at: '2026-12-01T12:00:00Z', closing_likelihood: 2.2 },
+    { prospect_name: 'Middle', last_call_at: '2026-12-02T12:00:00Z', closing_likelihood: 5.3 },
+  ];
+  const state = { followupSort: { key: 'date', direction: 'desc' } };
+  const sort = new Function('state', fnBody(html, 'followupSortState') + '\n' + fnBody(html, 'sortFollowups') + '\nreturn sortFollowups;')(state);
+  assert.deepEqual(sort(records).map(function (record) { return record.prospect_name; }), ['Later', 'Middle', 'Earlier']);
+  state.followupSort = { key: 'date', direction: 'asc' };
+  assert.deepEqual(sort(records).map(function (record) { return record.prospect_name; }), ['Earlier', 'Middle', 'Later']);
+  state.followupSort = { key: 'likelihood', direction: 'desc' };
+  assert.deepEqual(sort(records).map(function (record) { return record.prospect_name; }), ['Later', 'Middle', 'Earlier']);
+  state.followupSort = { key: 'likelihood', direction: 'asc' };
+  assert.deepEqual(sort(records).map(function (record) { return record.prospect_name; }), ['Earlier', 'Middle', 'Later']);
 });

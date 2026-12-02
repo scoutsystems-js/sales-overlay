@@ -7361,6 +7361,9 @@
     .followups-table { width:100%; border-collapse:collapse; min-width:920px; }
     .followups-table-wrap { overflow-x:auto; }
     .followups-table th { padding:14px 26px; color:var(--text); text-align:left; font-size:11px; letter-spacing:.15em; text-transform:uppercase; font-weight:700; background:rgba(0,0,0,.12); }
+    .followups-sort { display:inline-flex; align-items:center; gap:6px; padding:0; color:inherit; border:0; background:transparent; font:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer; }
+    .followups-sort:hover, .followups-sort:focus-visible { color:var(--accent); outline:none; }
+    .followups-sort-indicator { color:var(--accent); font-size:14px; line-height:1; }
     .followups-table td { padding:18px 26px; vertical-align:top; border-top:1px solid rgba(170,241,195,.11); }
     .followups-prospect { font-weight:600; color:var(--text-strong); }
     .followups-note { max-width:360px; color:var(--text); line-height:1.45; }
@@ -7877,6 +7880,7 @@
     followups: null,
     followupsLoading: false,
     followupFilters: { query: '', status: '', from: '', to: '' },
+    followupSort: { key: 'date', direction: 'desc' },
     followupCopied:     false, // transient "Copied!" feedback flag (set true, render, then false 2s later)
   };
   /* ══ THE REP PIVOT RESETS EVERYTHING IT DOES NOT EXPLICITLY KEEP ══════════
@@ -18788,7 +18792,7 @@
     var query = String(filters.query || '').trim().toLowerCase();
     var from = filters.from || '';
     var to = filters.to || '';
-    return ((state.followups && state.followups.records) || []).filter(function (record) {
+    var records = ((state.followups && state.followups.records) || []).filter(function (record) {
       if (filters.status && record.status !== filters.status) return false;
       var date = String(record.last_call_at || '').slice(0, 10);
       if (from && date < from) return false;
@@ -18797,6 +18801,44 @@
       return [record.prospect_name, record.notes]
         .filter(Boolean).join(' ').toLowerCase().indexOf(query) !== -1;
     });
+    return sortFollowups(records);
+  }
+
+  function followupSortState() {
+    return state.followupSort || { key: 'date', direction: 'desc' };
+  }
+
+  function sortFollowups(records) {
+    var sort = followupSortState();
+    var multiplier = sort.direction === 'asc' ? 1 : -1;
+    return records.slice().sort(function (left, right) {
+      var leftValue = sort.key === 'date' ? Date.parse(left.last_call_at || '') : Number(left.closing_likelihood);
+      var rightValue = sort.key === 'date' ? Date.parse(right.last_call_at || '') : Number(right.closing_likelihood);
+      var leftMissing = !Number.isFinite(leftValue);
+      var rightMissing = !Number.isFinite(rightValue);
+      if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;
+      if (leftValue !== rightValue) return (leftValue - rightValue) * multiplier;
+      return String(left.prospect_name || '').localeCompare(String(right.prospect_name || ''));
+    });
+  }
+
+  function setFollowupSort(key) {
+    var current = followupSortState();
+    state.followupSort = current.key === key
+      ? { key: key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+      : { key: key, direction: 'desc' };
+    renderFollowupRows();
+  }
+
+  function followupSortHeader(key, label) {
+    var sort = followupSortState();
+    var isActive = sort.key === key;
+    var direction = sort.direction === 'asc' ? 'ascending' : 'descending';
+    var arrow = isActive ? (sort.direction === 'asc' ? '↑' : '↓') : '↕';
+    var action = key === 'date'
+      ? (isActive && sort.direction === 'asc' ? 'Sort newest first' : 'Sort oldest first')
+      : (isActive && sort.direction === 'asc' ? 'Sort highest likelihood first' : 'Sort lowest likelihood first');
+    return '<th aria-sort="' + (isActive ? direction : 'none') + '"><button type="button" class="followups-sort" onclick="setFollowupSort(\'' + key + '\')" aria-label="' + action + '">' + label + '<span class="followups-sort-indicator" aria-hidden="true">' + arrow + '</span></button></th>';
   }
 
   function followupRowsHtml(records) {
@@ -18856,7 +18898,7 @@
       + '<section class="followups-panel"><div class="followups-panel-head"><div><div class="followups-eyebrow">Your pipeline</div><h2>Conversations → commitments</h2></div><button class="obj-btn followups-refresh" type="button" onclick="loadFollowups(true)">↻ Refresh</button></div>'
         + '<div class="followups-filters"><input id="followupSearch" type="search" placeholder="Search names or call notes…" value="' + escapeHtml(filters.query || '') + '" oninput="setFollowupFilter(\'query\',this.value)"><select aria-label="Filter by status" onchange="setFollowupFilter(\'status\',this.value)"><option value="">All statuses</option><option value="follow_up"' + (filters.status === 'follow_up' ? ' selected' : '') + '>Follow-up</option><option value="closed"' + (filters.status === 'closed' ? ' selected' : '') + '>Closed</option><option value="lost"' + (filters.status === 'lost' ? ' selected' : '') + '>Lost</option><option value="needs_review"' + (filters.status === 'needs_review' ? ' selected' : '') + '>Needs review</option></select><input type="date" aria-label="From date" value="' + escapeHtml(filters.from || '') + '" onchange="setFollowupFilter(\'from\',this.value)"><input type="date" aria-label="To date" value="' + escapeHtml(filters.to || '') + '" onchange="setFollowupFilter(\'to\',this.value)"><button type="button" class="obj-btn followups-filter-clear" onclick="clearFollowupFilters()">Clear</button></div>'
         + '<div class="followups-result-line"><span id="followupResultCount"></span><span>Only your records are shown.</span></div>'
-        + '<div class="followups-table-wrap"><table class="followups-table"><thead><tr><th>Date</th><th>Prospect</th><th>Status</th><th>Call notes</th><th>Likelihood of closing</th><th></th></tr></thead><tbody id="followupRows"></tbody></table></div>'
+        + '<div class="followups-table-wrap"><table class="followups-table"><thead><tr>' + followupSortHeader('date', 'Date') + '<th>Prospect</th><th>Status</th><th>Call notes</th>' + followupSortHeader('likelihood', 'Likelihood of closing') + '<th></th></tr></thead><tbody id="followupRows"></tbody></table></div>'
       + '</section></div>';
     renderFollowupRows();
   }
