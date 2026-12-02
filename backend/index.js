@@ -16,6 +16,7 @@ const fathomRoutes = require('./routes/fathom');
 const teamRoutes = require('./routes/team');
 const eodRoutes = require('./routes/eod');
 const zoomRoutes = require('./routes/zoom');
+const followupRoutes = require('./routes/followups');
 const welcomeEmail = require('./lib/welcome-email');
 
 const app = express();
@@ -169,6 +170,7 @@ app.use('/fathom', fathomRoutes);
 app.use('/team', teamRoutes);
 app.use('/eod', eodRoutes);
 app.use('/zoom', zoomRoutes);
+app.use('/follow-ups', followupRoutes);
 app.use('/calendar', require('./routes/calendar'));
 app.use('/scout-ai', require('./routes/scout-ai'));
 

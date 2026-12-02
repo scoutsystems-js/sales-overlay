@@ -7335,6 +7335,45 @@
     body[data-view="call-review"] .review-meta-row { margin-top:10px; color:var(--text-muted); }
     body[data-view="call-review"] .review-followup-wrap { max-width:none; }
     body[data-view="call-review"] .review-followup-box { max-width:720px; }
+
+    /* ── Follow-up Center ─────────────────────────────────────────── */
+    body[data-view="follow-ups"] .page { max-width:calc(100vw - 48px); padding:28px 0 72px; }
+    .followups-shell { display:flex; flex-direction:column; gap:22px; }
+    .followups-hero { display:flex; align-items:end; justify-content:space-between; gap:18px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+    .followups-eyebrow { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--accent); font-weight:700; margin-bottom:10px; }
+    .followups-hero h1 { margin:0; font-size:var(--fs-display); font-weight:var(--fw-display); letter-spacing:-.045em; }
+    .followups-hero p { margin:8px 0 0; color:var(--text); max-width:640px; }
+    .followups-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+    .followups-stat { min-height:154px; padding:24px; border:1px solid rgba(170,241,195,.25); border-radius:var(--radius); background:linear-gradient(135deg,rgba(8,38,22,.8),rgba(1,12,7,.62)); box-shadow:inset 0 1px 0 rgba(245,255,248,.08); }
+    .followups-stat-label { color:var(--text); font-size:11px; letter-spacing:.18em; font-weight:700; text-transform:uppercase; }
+    .followups-stat-value { margin-top:18px; color:var(--accent); font-size:var(--fs-display); line-height:1; font-weight:var(--fw-display); }
+    .followups-stat.closed .followups-stat-value { color:#d8ecdc; }
+    .followups-stat-copy { margin-top:13px; color:var(--text); font-size:14px; }
+    .followups-panel { overflow:hidden; border:1px solid rgba(170,241,195,.28); border-radius:var(--radius); background:linear-gradient(135deg,rgba(8,38,22,.78),rgba(1,12,7,.58)); }
+    .followups-panel-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:24px 26px; border-bottom:1px solid var(--border); }
+    .followups-panel-head h2 { margin:4px 0 0; font-size:26px; font-weight:var(--fw-normal); letter-spacing:-.03em; }
+    .followups-refresh { white-space:nowrap; }
+    .followups-filters { display:grid; grid-template-columns:minmax(220px,1fr) 160px 150px 150px auto; gap:10px; padding:18px 26px; border-bottom:1px solid var(--border); }
+    .followups-filters input, .followups-filters select { min-width:0; padding:11px 12px; color:var(--text-strong); border:1px solid var(--border); border-radius:var(--radius-sm); background:rgba(0,0,0,.2); font:inherit; }
+    .followups-filters input:focus, .followups-filters select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 2px rgba(9,224,70,.14); }
+    .followups-filter-clear { white-space:nowrap; }
+    .followups-result-line { display:flex; justify-content:space-between; gap:12px; padding:14px 26px; color:var(--text); font-size:13px; border-bottom:1px solid var(--border); }
+    .followups-table { width:100%; border-collapse:collapse; min-width:920px; }
+    .followups-table-wrap { overflow-x:auto; }
+    .followups-table th { padding:14px 26px; color:var(--text); text-align:left; font-size:11px; letter-spacing:.15em; text-transform:uppercase; font-weight:700; background:rgba(0,0,0,.12); }
+    .followups-table td { padding:18px 26px; vertical-align:top; border-top:1px solid rgba(170,241,195,.11); }
+    .followups-prospect { font-weight:600; color:var(--text-strong); }
+    .followups-note, .followups-update { max-width:360px; color:var(--text); line-height:1.45; }
+    .followups-empty-note { color:var(--text); font-style:italic; }
+    .followups-status { display:inline-flex; align-items:center; white-space:nowrap; padding:5px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px; }
+    .followups-status.follow_up { color:var(--accent); border-color:rgba(9,224,70,.38); background:rgba(9,224,70,.08); }
+    .followups-status.closed { color:#d8ecdc; border-color:rgba(216,236,220,.3); }
+    .followups-status.lost, .followups-status.no_show, .followups-status.disqualified { color:#e4b0b0; border-color:rgba(236,119,119,.28); }
+    .followups-status.needs_review { color:#d8c28f; border-color:rgba(224,186,87,.3); }
+    .followups-row-actions { display:flex; gap:9px; align-items:center; white-space:nowrap; }
+    .followups-row-actions button { padding:8px 10px; }
+    .followups-row-actions .text-action { color:var(--accent); background:transparent; border:0; padding:0; }
+    @media (max-width:820px) { .followups-summary { grid-template-columns:1fr; }.followups-filters { grid-template-columns:1fr 1fr; }.followups-filters input { grid-column:1/-1; }.followups-hero { align-items:start; flex-direction:column; } }
 </style>
   <script src="/js/scout-auth.js"></script>
   <script src="/js/scout-calendar-account.js"></script>
@@ -7503,8 +7542,8 @@
          still focus, still announce as a link, still be clickable by keyboard.
          ⚠ The separators are hand-placed (see the (ff) note above): these four
          each carry their own, because nothing generates them. -->
-    <span class="sep">·</span>
-    <span class="nav-link nav-soon" aria-disabled="true">Follow Up Strategy<span class="nav-soon-tag">soon</span></span>
+    <span class="sep" id="navFollowupsSep" style="display:none">·</span>
+    <a class="nav-link" id="navFollowups" onclick="goFollowups(); return false;" style="display:none"><svg class="workspace-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.34-5.66"/><path d="M20 4v7h-7"/></svg>Follow-ups</a>
     <!-- ⚠ MANAGER-ONLY, same gate as Team (role manager|owner). Marketing
          Insights is managers-only by Justin's ruling; the rep picker is
          manager-only by definition. A tab must never advertise a page its
@@ -7833,6 +7872,9 @@
     sectionError: null,
     mergeCandidates: [],       // 3d-2: prospect merge proposals awaiting human review
     mergeLoading: false,
+    followups: null,
+    followupsLoading: false,
+    followupFilters: { query: '', status: '', from: '', to: '' },
     followupCopied:     false, // transient "Copied!" feedback flag (set true, render, then false 2s later)
   };
   /* ══ THE REP PIVOT RESETS EVERYTHING IT DOES NOT EXPLICITLY KEEP ══════════
@@ -9943,6 +9985,7 @@
     else if (state.view === 'team-dashboard') renderTeamDashboard();
     else if (state.view === 'kb') renderKbView();
     else if (state.view === 'prospects') renderProspectsView();
+    else if (state.view === 'follow-ups') renderFollowups();
     else if (state.view === 'section') renderSectionView();
     else if (state.view === 'eod') renderEodView();
     else if (state.view === 'account') renderAccountView();
@@ -9961,7 +10004,12 @@
     var navOverview = document.getElementById('navOverview');
     var navCallLibrary = document.getElementById('navCallLibrary');
     var navEod = document.getElementById('navEod');
+    var navFollowups = document.getElementById('navFollowups');
+    var navFollowupsSep = document.getElementById('navFollowupsSep');
     if (navEod) navEod.classList.toggle('nav-active', state.view === 'eod');
+    var isCloser = !!(state.me && state.me.role === 'user');
+    if (navFollowups) { navFollowups.style.display = isCloser ? '' : 'none'; navFollowups.classList.toggle('nav-active', state.view === 'follow-ups'); }
+    if (navFollowupsSep) navFollowupsSep.style.display = isCloser ? '' : 'none';
     var emailLink = document.getElementById('signedInEmail');
     if (emailLink) emailLink.classList.toggle('nav-active', state.view === 'account');
     // Objections view is reachable only via the donut (no persistent nav tab);
@@ -18011,6 +18059,7 @@
     if (state.view === 'performance')      return 'performance' + coachingRangeHashSuffix();
     if (state.view === 'kb')               return 'kb';
     if (state.view === 'prospects')        return 'prospects';
+    if (state.view === 'follow-ups')       return 'follow-ups';
     if (state.view === 'section')          return 'section' + coachingRangeHashSuffix();
     if (state.view === 'eod')              return 'eod';
     if (state.view === 'account')          return 'account';
@@ -18139,6 +18188,7 @@
     */
     else if (h === 'kb') { state.view = canAccessKb() ? 'kb' : 'overview'; }
     else if (h === 'prospects') { state.view = 'prospects'; }
+    else if (h === 'follow-ups') { state.view = (state.me && state.me.role === 'user') ? 'follow-ups' : 'overview'; }
     else if (h.indexOf('call/') === 0) {
       var id = h.slice(5);
       state.selectedCallId = id ? decodeURIComponent(id) : null;
@@ -18705,6 +18755,132 @@
         }
       } catch (e) { /* history API unavailable — harmless */ }
     });
+  }
+
+  // ═══ Follow-up Center ══════════════════════════════════════════════════
+  // A closer-owned record of existing prospects. This does not make a second
+  // CRM: status and call notes always come from Scout's actual calls, while a
+  // closer's next step is an append-only entry with recoverable history.
+  function goFollowups() { setView('follow-ups'); }
+
+  async function loadFollowups(force) {
+    if (state.followupsLoading || (state.followups && !force)) return;
+    state.followupsLoading = true;
+    try {
+      var res = await fetch('/follow-ups', { headers: authHeader() });
+      if (res.status === 401) { clearSession(); window.location.replace('/login'); return; }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      state.followups = await res.json();
+    } catch (err) {
+      state.followups = { _error: err.message || 'unknown', records: [], counts: { total: 0, follow_up: 0, closed: 0 } };
+    }
+    state.followupsLoading = false;
+    if (state.view === 'follow-ups') renderFollowups();
+  }
+
+  function followupStatusLabel(status) {
+    return { follow_up: 'Follow-up', closed: 'Closed', lost: 'Lost', no_show: 'No-show', disqualified: 'Disqualified', needs_review: 'Needs review' }[status] || 'Needs review';
+  }
+
+  function filteredFollowups() {
+    var filters = state.followupFilters || {};
+    var query = String(filters.query || '').trim().toLowerCase();
+    var from = filters.from || '';
+    var to = filters.to || '';
+    return ((state.followups && state.followups.records) || []).filter(function (record) {
+      if (filters.status && record.status !== filters.status) return false;
+      var date = String(record.last_call_at || '').slice(0, 10);
+      if (from && date < from) return false;
+      if (to && date > to) return false;
+      if (!query) return true;
+      return [record.prospect_name, record.contact_email, record.notes, record.update && record.update.body]
+        .filter(Boolean).join(' ').toLowerCase().indexOf(query) !== -1;
+    });
+  }
+
+  function followupRowsHtml(records) {
+    if (!records.length) return '<tr><td colspan="7"><div class="empty"><h3>No matching records</h3><p>Try clearing a filter, or wait for another call to be analyzed.</p></div></td></tr>';
+    return records.map(function (record) {
+      var status = escapeHtml(record.status || 'needs_review');
+      var callButton = record.last_call_id ? '<button type="button" class="text-action" onclick="openCallReview(\'' + escapeHtml(record.last_call_id) + '\')">Review call →</button>' : '';
+      return '<tr>'
+        + '<td>' + escapeHtml(formatNaturalDate(record.last_call_at)) + '</td>'
+        + '<td><div class="followups-prospect">' + escapeHtml(record.prospect_name || 'Unnamed prospect') + '</div></td>'
+        + '<td><span class="followups-status ' + status + '">' + escapeHtml(followupStatusLabel(record.status)) + '</span></td>'
+        + '<td><div class="followups-note">' + (record.notes ? escapeHtml(record.notes) : '<span class="followups-empty-note">No call summary yet.</span>') + '</div></td>'
+        + '<td><div class="followups-update">' + (record.update ? escapeHtml(record.update.body) : '<span class="followups-empty-note">No next step saved.</span>') + '</div></td>'
+        + '<td>' + (record.contact_email ? escapeHtml(record.contact_email) : '—') + '</td>'
+        + '<td><div class="followups-row-actions"><button type="button" class="obj-btn" onclick="addFollowupUpdate(\'' + escapeHtml(record.prospect_id) + '\')">Add update</button>' + callButton + '</div></td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  function renderFollowupRows() {
+    var records = filteredFollowups();
+    var rows = document.getElementById('followupRows');
+    var count = document.getElementById('followupResultCount');
+    if (rows) rows.innerHTML = followupRowsHtml(records);
+    if (count) count.textContent = records.length + ' ' + (records.length === 1 ? 'record' : 'records') + ' shown';
+  }
+
+  function setFollowupFilter(key, value) {
+    state.followupFilters[key] = value || '';
+    renderFollowupRows();
+  }
+
+  function clearFollowupFilters() {
+    state.followupFilters = { query: '', status: '', from: '', to: '' };
+    renderFollowups();
+  }
+
+  async function addFollowupUpdate(prospectId) {
+    var body = window.prompt('What is the next step for this prospect?');
+    if (body === null) return;
+    body = String(body).trim();
+    if (!body) { window.alert('Enter a next step before saving.'); return; }
+    try {
+      var res = await fetch('/follow-ups/prospects/' + encodeURIComponent(prospectId) + '/updates', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, authHeader()),
+        body: JSON.stringify({ body: body }),
+      });
+      if (res.status === 401) { clearSession(); window.location.replace('/login'); return; }
+      var data = null; try { data = await res.json(); } catch (e) {}
+      if (!res.ok) { window.alert((data && data.error) || 'Could not save this update.'); return; }
+      var record = ((state.followups && state.followups.records) || []).filter(function (item) { return item.prospect_id === prospectId; })[0];
+      if (record) record.update = data.update;
+      renderFollowupRows();
+    } catch (err) {
+      window.alert(networkFailureCopy('the follow-up update'));
+    }
+  }
+
+  function renderFollowups() {
+    var content = document.getElementById('content');
+    if (state.followups === null && !state.followupsLoading) loadFollowups(false);
+    if (state.followups === null || state.followupsLoading) {
+      content.innerHTML = '<div class="load-state"><div class="spinner"></div></div>';
+      return;
+    }
+    if (state.followups._error) {
+      content.innerHTML = '<div class="error">Could not load follow-up records. <button class="obj-btn" type="button" onclick="loadFollowups(true)">Retry</button></div>';
+      return;
+    }
+    var counts = state.followups.counts || { total: 0, follow_up: 0, closed: 0 };
+    var filters = state.followupFilters || {};
+    content.innerHTML = '<div class="followups-shell">'
+      + '<header class="followups-hero"><div><div class="followups-eyebrow">Your workspace</div><h1>Follow-Up Center</h1><p>Keep every active conversation and next step in one place.</p></div></header>'
+      + '<section class="followups-summary">'
+        + '<article class="followups-stat"><div class="followups-stat-label">Total records</div><div class="followups-stat-value">' + escapeHtml(String(counts.total || 0)) + '</div><div class="followups-stat-copy">Every recorded prospect, organized.</div></article>'
+        + '<article class="followups-stat"><div class="followups-stat-label">Follow-ups</div><div class="followups-stat-value">' + escapeHtml(String(counts.follow_up || 0)) + '</div><div class="followups-stat-copy">Keep the next conversation moving.</div></article>'
+        + '<article class="followups-stat closed"><div class="followups-stat-label">Closed</div><div class="followups-stat-value">' + escapeHtml(String(counts.closed || 0)) + '</div><div class="followups-stat-copy">Closed calls are kept here for context.</div></article>'
+      + '</section>'
+      + '<section class="followups-panel"><div class="followups-panel-head"><div><div class="followups-eyebrow">Your pipeline</div><h2>Conversations → commitments</h2></div><button class="obj-btn followups-refresh" type="button" onclick="loadFollowups(true)">↻ Refresh</button></div>'
+        + '<div class="followups-filters"><input id="followupSearch" type="search" placeholder="Search names, notes, or email…" value="' + escapeHtml(filters.query || '') + '" oninput="setFollowupFilter(\'query\',this.value)"><select aria-label="Filter by status" onchange="setFollowupFilter(\'status\',this.value)"><option value="">All statuses</option><option value="follow_up"' + (filters.status === 'follow_up' ? ' selected' : '') + '>Follow-up</option><option value="closed"' + (filters.status === 'closed' ? ' selected' : '') + '>Closed</option><option value="lost"' + (filters.status === 'lost' ? ' selected' : '') + '>Lost</option><option value="needs_review"' + (filters.status === 'needs_review' ? ' selected' : '') + '>Needs review</option></select><input type="date" aria-label="From date" value="' + escapeHtml(filters.from || '') + '" onchange="setFollowupFilter(\'from\',this.value)"><input type="date" aria-label="To date" value="' + escapeHtml(filters.to || '') + '" onchange="setFollowupFilter(\'to\',this.value)"><button type="button" class="obj-btn followups-filter-clear" onclick="clearFollowupFilters()">Clear</button></div>'
+        + '<div class="followups-result-line"><span id="followupResultCount"></span><span>Only your records are shown.</span></div>'
+        + '<div class="followups-table-wrap"><table class="followups-table"><thead><tr><th>Date</th><th>Prospect</th><th>Status</th><th>Call notes</th><th>Next update</th><th>Contact</th><th></th></tr></thead><tbody id="followupRows"></tbody></table></div>'
+      + '</section></div>';
+    renderFollowupRows();
   }
 
   // ═══ EOD Report view ═══════════════════════════════════════════════════
