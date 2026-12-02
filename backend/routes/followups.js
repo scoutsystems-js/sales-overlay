@@ -3,6 +3,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { requireAuth } = require('../middleware/auth');
 const { CHUNK } = require('../lib/chunk');
 const { hasPersonalCloserWorkspace } = require('../lib/personal-closer-workspace');
+const { closingLikelihood } = require('../lib/followup-likelihood');
 
 const router = express.Router();
 let adminClient = null;
@@ -52,9 +53,27 @@ function recordStatus(outcome) {
   return 'needs_review';
 }
 
+function schedulingState(analysis) {
+  const facts = analysis && analysis.manager_followup_facts && analysis.manager_followup_facts.facts;
+  return facts && typeof facts.state === 'string' ? facts.state : null;
+}
+
+async function buyingSignalCounts(client, callIds) {
+  const counts = new Map();
+  for (let i = 0; i < callIds.length; i += CHUNK) {
+    const result = await client.from('call_highlights').select('fathom_call_id')
+      .in('fathom_call_id', callIds.slice(i, i + CHUNK)).eq('type', 'buying_signal');
+    if (result.error) throw new Error(result.error.message);
+    (result.data || []).forEach(function (highlight) {
+      counts.set(highlight.fathom_call_id, (counts.get(highlight.fathom_call_id) || 0) + 1);
+    });
+  }
+  return counts;
+}
+
 async function loadFollowupRecords(client, userId) {
   const prospects = await allRows(function () {
-    return client.from('prospects').select('id, display_name, human_name, email, created_at')
+    return client.from('prospects').select('id, display_name, human_name, created_at')
       .eq('user_id', userId).is('merged_into', null).order('created_at', { ascending: false });
   });
   if (!prospects.length) return [];
@@ -74,21 +93,13 @@ async function loadFollowupRecords(client, userId) {
   const analyses = [];
   for (let i = 0; i < callIds.length; i += CHUNK) {
     const result = await client.from('call_analyses')
-      .select('fathom_call_id, status, outcome, overall_summary, eod_summary, why_outcome')
+      .select('fathom_call_id, status, outcome, overall_summary, eod_summary, why_outcome, manager_followup_facts')
       .in('fathom_call_id', callIds.slice(i, i + CHUNK));
     if (result.error) throw new Error(result.error.message);
     analyses.push(...(result.data || []));
   }
   const analysisByCall = new Map(analyses.map(function (analysis) { return [analysis.fathom_call_id, analysis]; }));
-
-  const updates = await allRows(function () {
-    return client.from('prospect_followup_updates').select('id, prospect_id, body, created_at')
-      .eq('user_id', userId).order('created_at', { ascending: false });
-  });
-  const latestUpdate = new Map();
-  updates.forEach(function (update) {
-    if (!latestUpdate.has(update.prospect_id)) latestUpdate.set(update.prospect_id, update);
-  });
+  const signalCountByCall = await buyingSignalCounts(client, callIds);
 
   return prospects.map(function (prospect) {
     const prospectCalls = callsByProspect.get(prospect.id) || [];
@@ -105,16 +116,21 @@ async function loadFollowupRecords(client, userId) {
     });
     const statusCall = closedCall || latestAnalyzedCall || latestCall;
     const analysis = statusCall ? analysisByCall.get(statusCall.id) : null;
-    const update = latestUpdate.get(prospect.id) || null;
+    const buyingSignalCount = prospectCalls.reduce(function (total, call) {
+      return total + (signalCountByCall.get(call.id) || 0);
+    }, 0);
     return {
       prospect_id: prospect.id,
       prospect_name: prospect.human_name || prospect.display_name || 'Unnamed prospect',
-      contact_email: prospect.email || null,
       status: recordStatus(analysis && analysis.outcome),
       last_call_at: statusCall && statusCall.call_date || null,
       last_call_id: statusCall && statusCall.id || null,
       notes: analysis && (analysis.eod_summary || analysis.overall_summary || analysis.why_outcome) || null,
-      update: update ? { id: update.id, body: update.body, created_at: update.created_at } : null,
+      closing_likelihood: closingLikelihood({
+        outcome: analysis && analysis.outcome,
+        buying_signal_count: buyingSignalCount,
+        scheduling_state: schedulingState(analysis),
+      }),
     };
   }).filter(function (record) { return record.last_call_id; })
     .sort(function (a, b) { return new Date(b.last_call_at || 0) - new Date(a.last_call_at || 0); });
@@ -162,3 +178,4 @@ module.exports = router;
 module.exports._recordStatus = recordStatus;
 module.exports._loadFollowupRecords = loadFollowupRecords;
 module.exports._requirePersonalCloserWorkspace = requirePersonalCloserWorkspace;
+module.exports._schedulingState = schedulingState;

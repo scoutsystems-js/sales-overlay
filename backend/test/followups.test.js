@@ -22,7 +22,8 @@ test('personal Follow-ups is self-scoped and stores an append-only next-step his
   assert.match(route, /requirePersonalCloserWorkspace/);
   assert.doesNotMatch(route, /requireRole\('user'\)/);
   assert.match(auth, /has_personal_closer_workspace/);
-  assert.match(route, /\.insert\(\{ prospect_id: prospectId, user_id: req\.user\.id, body: body \}\)/);
+  assert.match(route, /closingLikelihood/);
+  assert.match(route, /buyingSignalCounts/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.prospect_followup_updates/);
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.doesNotMatch(migration, /cash_collected/i);
@@ -34,5 +35,6 @@ test('Follow-ups appears for anyone with a personal closer workspace', function 
   assert.match(html, /state\.me\.has_personal_closer_workspace/);
   assert.match(html, /function renderFollowups\(\)/);
   assert.match(html, /openCallReview\(/);
-  assert.match(html, /Add update/);
+  assert.match(html, /Likelihood of closing/);
+  assert.doesNotMatch(html, /<th>Contact<\/th>/);
 });
