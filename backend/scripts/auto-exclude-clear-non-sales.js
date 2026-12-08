@@ -26,6 +26,7 @@ async function main() {
     const verdictRead = await admin.from('call_analyses')
       .select('fathom_call_id, user_id, sales_call_verdict, sales_call_reason_class, sales_call_reason, overall_summary, stage_eligibility')
       .eq('status', 'done')
+      .order('fathom_call_id', { ascending: true })
       .range(from, from + 999);
     if (verdictRead.error) throw new Error('read analyses: ' + verdictRead.error.message);
     analyses.push(...(verdictRead.data || []));
