@@ -4,6 +4,7 @@ const { CHUNK } = require('../lib/chunk');   // ⚠ the one `.in()` chunk size (
 const { createClient } = require('@supabase/supabase-js');
 const { requireAuth } = require('../middleware/auth');
 const { outdatedCallIds } = require('../lib/grading-backlog');
+const { atMostThreeSentences } = require('../lib/three-sentence-summary');
 
 var router = express.Router();
 
@@ -1685,13 +1686,17 @@ async function loadCallReview(admin, callId, ownerUserId) {
   // Analysis row (zero-or-one). Non-fatal: render without analysis on error.
   var analysisResult = await admin
     .from('call_analyses')
-    .select('status, prospect_name, overall_score, overall_summary, one_thing, outcome, outcome_source, why_outcome, why_quote, why_timestamp_seconds, one_thing_timestamp_seconds, follow_up_email, speaker_closer_name, intro_grade, intro_score, intro_notes, discovery_grade, discovery_score, discovery_notes, pitch_grade, pitch_score, pitch_notes, objection_grade, objection_score, objection_notes, close_grade, close_score, close_notes, what_mattered, role_inverted, coverage, prospect_context, barrier_trace')
+    .select('status, prospect_name, overall_score, overall_summary, one_thing, outcome, outcome_source, why_outcome, why_quote, why_timestamp_seconds, one_thing_timestamp_seconds, follow_up_email, eod_summary, speaker_closer_name, intro_grade, intro_score, intro_notes, discovery_grade, discovery_score, discovery_notes, pitch_grade, pitch_score, pitch_notes, objection_grade, objection_score, objection_notes, close_grade, close_score, close_notes, what_mattered, role_inverted, coverage, prospect_context, barrier_trace')
     .eq('fathom_call_id', callId)
     .maybeSingle();
   if (analysisResult.error) {
     console.error('[fathom] call review analysis fetch failed for call ' + callId + ': ' + analysisResult.error.message);
   }
-  var analysis = analysisResult.data || null;
+  // Older records can predate the three-sentence EOD rule. Normalize at the
+  // read boundary so a closer always gets a short, fact-based note to paste.
+  var analysis = analysisResult.data
+    ? Object.assign({}, analysisResult.data, { eod_summary: atMostThreeSentences(analysisResult.data.eod_summary) })
+    : null;
 
   // Highlights (zero or many). Non-fatal — render with an empty array.
   var highlightsResult = await admin

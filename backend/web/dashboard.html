@@ -3053,6 +3053,7 @@
     }
     .review-followup-box.placeholder { color: var(--text); font-style: italic; font-family: inherit; }
     .review-followup-actions { display: flex; gap: 10px; align-items: center; }
+    .review-eod-notes-copy { margin: -4px 0 12px; color: var(--text-muted); }
     .review-copy-feedback {
       font-size: 12px;
       color: var(--good);
@@ -7882,6 +7883,7 @@
     followupFilters: { query: '', status: '', from: '', to: '' },
     followupSort: { key: 'date', direction: 'desc' },
     followupCopied:     false, // transient "Copied!" feedback flag (set true, render, then false 2s later)
+    eodNoteCopied:      false,
   };
   /* ══ THE REP PIVOT RESETS EVERYTHING IT DOES NOT EXPLICITLY KEEP ══════════
    *
@@ -21734,6 +21736,7 @@
         + renderFollowupSectionHtml(review)
         + renderHighlightsSectionHtml(review)
         + renderGradesSectionHtml(review)
+        + renderEodNotesSectionHtml(review)
       + '</div>';
   }
 
@@ -22831,6 +22834,66 @@
     });
   }
 
+  // A closer's saved EOD summary belongs to their own workspace only. Managers
+  // still see the complete review for their reps, but never a rep's paste-ready
+  // end-of-day note.
+  function canUseCallReviewEodNotes() {
+    return !!(isSelf() && state.me && state.me.has_personal_closer_workspace);
+  }
+
+  function renderEodNotesSectionHtml(review) {
+    if (!canUseCallReviewEodNotes()) return '';
+    var analysis = review && review.analysis;
+    var note = analysis && typeof analysis.eod_summary === 'string' ? analysis.eod_summary.trim() : '';
+    if (!note) return '';
+
+    var feedback = '<span class="review-copy-feedback' + (state.eodNoteCopied ? ' show' : '') + '">Copied!</span>';
+    return '<section class="section review-eod-notes">'
+      + '<div class="section-header"><h2>EOD Notes</h2></div>'
+      + '<p class="review-eod-notes-copy">Ready to copy into your end-of-day update.</p>'
+      + '<div class="review-followup-wrap">'
+        + '<div class="review-followup-box">' + escapeHtml(note) + '</div>'
+        + '<div class="review-followup-actions">'
+          + '<button class="btn-fathom-secondary" type="button" onclick="copyCallReviewEodNotes()">Copy EOD notes</button>'
+          + feedback
+        + '</div>'
+      + '</div>'
+    + '</section>';
+  }
+
+  function copyCallReviewEodNotes() {
+    var review = state.callReview;
+    var note = review && review.analysis && typeof review.analysis.eod_summary === 'string'
+      ? review.analysis.eod_summary.trim()
+      : '';
+    if (!note) return;
+    var writePromise = (navigator.clipboard && navigator.clipboard.writeText)
+      ? navigator.clipboard.writeText(note)
+      : new Promise(function(resolve, reject) {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = note;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            resolve();
+          } catch (e) { reject(e); }
+        });
+    writePromise.then(function() {
+      state.eodNoteCopied = true;
+      if (state.view === 'call-review') renderCallReview();
+      setTimeout(function() {
+        state.eodNoteCopied = false;
+        if (state.view === 'call-review') renderCallReview();
+      }, 1800);
+    }).catch(function(err) {
+      console.warn('[review] EOD note clipboard write failed:', err);
+    });
+  }
+
   function backFromCallReview() {
     var returnToQueue = state.callReviewOrigin === 'team-call-review';
     state.view = returnToQueue ? 'team-call-review' : 'call-library';
@@ -22843,6 +22906,7 @@
     state.callReviewError = null;
     state.expandedGradeCards = {};
     state.followupCopied = false;
+    state.eodNoteCopied = false;
     render();
     syncHashFromState();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -22933,6 +22997,7 @@
     state.callReviewError = null;
     state.expandedGradeCards = {};
     state.followupCopied = false;
+    state.eodNoteCopied = false;
     state.view = 'call-review';
     render();
     syncHashFromState();

@@ -85,6 +85,23 @@ test('the client picks the review scope the SAME way the list does', () => {
     'the list still chooses the same way — if this changes, the review must too');
 });
 
+test('closers get a short copyable EOD note only on their own call review', () => {
+  const f = code(FATHOM);
+  const h = code(HTML);
+  const at = f.indexOf('async function loadCallReview');
+  const body = f.slice(at, f.indexOf('\nrouter.get(', at));
+
+  assert.match(body, /eod_summary/, 'the shared review payload must carry the saved EOD summary');
+  assert.match(body, /atMostThreeSentences\(analysisResult\.data\.eod_summary\)/,
+    'older notes must also honor the three-sentence limit when read');
+  assert.match(h, /function canUseCallReviewEodNotes\(\)/, 'the closer-only gate is missing');
+  assert.match(h, /isSelf\(\) && state\.me && state\.me\.has_personal_closer_workspace/,
+    'the note must be limited to a closer reviewing their own workspace');
+  assert.match(h, /renderEodNotesSectionHtml\(review\)/,
+    'the EOD note must appear at the bottom of the call review');
+  assert.match(h, /copyCallReviewEodNotes\(\)/, 'the EOD note needs a copy action');
+});
+
 /* ── the nested-helper defect found in the same pass ───────────────────────── */
 
 test('the exclusion label helpers are TOP LEVEL, not nested in a renderer', () => {
