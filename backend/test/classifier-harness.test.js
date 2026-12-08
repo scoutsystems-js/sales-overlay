@@ -66,13 +66,12 @@ test('⚠⚠ PLANTED: the two errors are counted SEPARATELY, unsure is its own o
   assert.ok(!/accuracy/i.test(text), 'never one accuracy figure');
 });
 
-test('⚠⚠ NOTHING AUTO-MARKS: the worker stores the verdict beside the call and never writes not_a_sales_call from it', () => {
+test('the worker automatically excludes only the saved no-sales findings through the shared mark', () => {
   const src = stripComments(fs.readFileSync(path.join(__dirname, '..', 'lib', 'analysis-worker.js'), 'utf8'));
-  assert.ok(/sales_call_verdict:\s*salesCallVerdict\(graderParsed\)\.verdict/.test(src), 'stored on the analysis row');
-  const lines = src.split('\n').filter((l) => /sales_call_verdict|salesCallVerdict/.test(l));
-  assert.ok(lines.length >= 3);
-  lines.forEach((l) => assert.ok(!/not_a_sales_call|fathom_calls/.test(l), 'the verdict never reaches fathom_calls: ' + l.trim()));
-  assert.ok(/ANALYSIS_PROMPT_VERSION = 'v62-2026-09-11'/.test(src), 'the field shipped with its version bump');
+  assert.ok(/sales_call_verdict:\s*salesVerdict\.verdict/.test(src), 'stored on the analysis row');
+  assert.match(src, /salesCallAutoExclusion\.fromAnalysis\(analysisPayload\)/, 'the automatic rule reads the complete saved finding, not a verdict alone');
+  assert.match(src, /markNotSalesCall\(admin, \{[\s\S]{0,800}source: 'system'/, 'automatic removal goes through the one shared marker');
+  assert.ok(/ANALYSIS_PROMPT_VERSION = 'v66-2026-12-08'/.test(src), 'the changed grader contract has its own version');
   const W = require('../lib/analysis-worker');
   assert.deepStrictEqual(W._salesCallVerdict({ sales_call_verdict: 'Not_Sales', sales_call_reason_class: 'training_or_roleplay', sales_call_reason: ' a role-play ' }), { verdict: 'not_sales', reason_class: 'training_or_roleplay', reason: 'a role-play' });
   assert.strictEqual(W._salesCallVerdict({ sales_call_verdict: 'maybe' }).verdict, null, 'an unknown verdict is NULL, never a guess');
@@ -80,4 +79,5 @@ test('⚠⚠ NOTHING AUTO-MARKS: the worker stores the verdict beside the call a
   const iReason = prompt.indexOf('- sales_call_reason:'), iVerdict = prompt.indexOf('- sales_call_verdict:');
   assert.ok(iReason !== -1 && iVerdict !== -1 && iReason < iVerdict, 'the reason is asked for BEFORE the verdict');
   assert.ok(/"sales_call_reason": "\.\.\.",\n\s*"sales_call_reason_class": "\.\.\.",\n\s*"sales_call_verdict"/.test(prompt), 'and the JSON shape puts the reason first');
+  assert.match(prompt, /no_sales_conversation/, 'the grader has a dedicated classification for calls that never became a sales conversation');
 });

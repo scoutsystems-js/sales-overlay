@@ -138,7 +138,7 @@ const VALID_OUTCOMES = ['closed', 'follow_up', 'lost', 'no_show'];
    a guess); an unknown class is kept as text so a drift in the model's vocabulary is
    visible in review rather than silently folded. */
 const SALES_CALL_VERDICTS = ['sales', 'not_sales', 'unsure'];
-const SALES_CALL_REASON_CLASSES = ['no_prospect_internal_staff', 'training_or_roleplay', 'reviewing_a_recorded_call', 'recording_stub', 'prospect_logistics_only', 'prospect_pitch_or_price', 'prospect_discovery_only', 'cannot_tell'];
+const SALES_CALL_REASON_CLASSES = ['no_prospect_internal_staff', 'training_or_roleplay', 'reviewing_a_recorded_call', 'recording_stub', 'no_sales_conversation', 'prospect_logistics_only', 'prospect_pitch_or_price', 'prospect_discovery_only', 'cannot_tell'];
 function salesCallVerdict(parsed) {
   var p = parsed || {};
   var v = (typeof p.sales_call_verdict === 'string') ? p.sales_call_verdict.trim().toLowerCase() : null;
@@ -165,7 +165,7 @@ const VALID_PAYMENT_STRUCTURES = require('./sales-constants').PAYMENT_STRUCTURES
 //      per-structure cash rules; (b) payment_structure field (closed-only);
 //      (c) eod_summary — first-person closer-voice EOD report summary
 //      (coaching's overall_summary untouched). Never-fabricate unchanged.
-const ANALYSIS_PROMPT_VERSION = 'v65-2026-12-02'; // v65: EOD summaries are capped at three sentences. Evidence only; no score, rate or outcome changes, and no re-analysis.
+const ANALYSIS_PROMPT_VERSION = 'v66-2026-12-08'; // v66: no sales conversation is a structured non-sales finding and cannot conflict with the classifier verdict. New calls only; no re-analysis.
 const { atMostThreeSentences } = require('./three-sentence-summary');
 // v60 (2026-09-08) was: // v60: the partner objection is positional, never tonal (a post-price deferral to a person whose agreement is needed is an objection however agreeable it sounds); a pre-price concern answered well is credited to the stage where it happened. v59: the doctrine'''s stage entries read from the file at build time (the v58 hand copy deleted where the file supplies it; the record carries the doctrine hash); a prospect asking the price makes a decision due unless a located blocker; evidence strongest first with the count in the schema. v58: the stage rules the offline candidate and reviewer prompts carried, ported into the grader as prompt text (work not due is not_applicable, a score never means absent; the opening judged when the conversation starts, H762; logistics and inability are not objections). v57: the evidence bounds stated once for stage records (1-4) and context facts (unbounded), from the validator's own constants; a bad context field withholds only the stages that read it. v56: the normal grader is the sole source for validated five-stage eligibility and canonical A+–F scores. v55: unambiguous call-ending wording. v54: exact action/answer records instead of prior interpretations. v53: sentence-by-sentence evidence review. v52: one compact coaching brief, 45–65 word target. v51: scope/length preflight and original review IDs. v50: observed continuation without invented causation.
 // THE DOCTRINE PIN (cutover Stage B, 2026-09-08): the grader prompt embeds backend/doctrine/scout-doctrine.md at build
@@ -789,10 +789,11 @@ function buildSectionGraderPrompt(normalized, durationSeconds, sellingContext, c
     /* ⚠⚠ THE CLASSIFIER FIELD (Justin's ruling 2026-09-03, H708): three-state, riding THIS
        read — never a third read of the same text. THE REASON IS WRITTEN BEFORE THE VERDICT
        so a wrong answer can be read as a wrong reason rather than a wrong guess. The field
-       is stored beside the call for review only; nothing auto-marks a call on it. */
+       is stored beside the call; only a confirmed no-sales-conversation finding or an
+       approved clear non-sales class may automatically mark the call. */
     '  - sales_call_reason: BEFORE deciding sales_call_verdict, state in ONE plain sentence what this recording is and why — e.g. "two internal staff reviewing a recorded call, no prospect present", "a prospect is on the call, a price was stated and a close was asked for", "a two-minute reconnect with a real prospect about logistics". Write this first; the verdict follows the reason, never the other way round.',
-    '  - sales_call_reason_class: exactly one of "no_prospect_internal_staff" | "training_or_roleplay" | "reviewing_a_recorded_call" | "recording_stub" | "prospect_logistics_only" | "prospect_pitch_or_price" | "prospect_discovery_only" | "cannot_tell".',
-    '  - sales_call_verdict: exactly one of "sales" | "not_sales" | "unsure". "sales" = a real prospect is on the call being sold to at ANY stage — a first call, a follow-up, a two-minute reconnect, a logistics-only chat with someone already sold all count. "not_sales" = nobody is being sold to: internal staff only, a training, a role-play, a coaching debrief, a review of someone else\'s recorded call (even though it contains a pitch), a test recording, an empty room. "unsure" = you genuinely cannot tell from the transcript. Never guess: when the transcript could be read either way, say "unsure". ⚠ A prospect who is only NAMED, expected, or spoken ABOUT but never speaks in the recording is NOT on the call: a recording of the closer alone trying to reconnect, waiting, or narrating is "not_sales" with class "recording_stub" — the verdict must agree with your own reason: if your reason says no sales conversation took place, the verdict cannot be "sales". ⚠ A real person on the call who is NOT a buyer — a regulator, a vendor, a partner, an auditor, someone doing due diligence, a colleague — is not a prospect: nobody is being sold to, so the verdict is "not_sales" (class "no_prospect_internal_staff" for staff, otherwise the class that fits) — again, the verdict must agree with your own reason: if your reason says the person was not there to buy, the verdict cannot be "sales".',
+    '  - sales_call_reason_class: exactly one of "no_prospect_internal_staff" | "training_or_roleplay" | "reviewing_a_recorded_call" | "recording_stub" | "no_sales_conversation" | "prospect_logistics_only" | "prospect_pitch_or_price" | "prospect_discovery_only" | "cannot_tell".',
+    '  - sales_call_verdict: exactly one of "sales" | "not_sales" | "unsure". "sales" = a real prospect is on the call being sold to at ANY stage — a first call, a follow-up, a two-minute reconnect, a logistics-only chat with someone already sold all count. "not_sales" = nobody is being sold to OR a prospect may be present but no sales conversation ever occurs because the call never gets going (technical trouble, an immediate disconnect, or no substantive exchange). Use class "no_sales_conversation" for that latter case. Internal staff only, a training, a role-play, a coaching debrief, a review of someone else\'s recorded call (even though it contains a pitch), a test recording, and an empty room are also "not_sales". "unsure" = you genuinely cannot tell from the transcript. Never guess: when the transcript could be read either way, say "unsure". ⚠ A prospect who is only NAMED, expected, or spoken ABOUT but never speaks in the recording is NOT on the call: a recording of the closer alone trying to reconnect, waiting, or narrating is "not_sales" with class "recording_stub". ⚠ When stage_assessment.context.sales_conversation is false, the verdict MUST be "not_sales" and the reason class MUST be "no_sales_conversation", "recording_stub", or another fitting non-sales class — never "sales". A real sales conversation that ends without a close still counts as "sales".',
     '  - outcome: the deal outcome for THIS call, inferred from what actually happened in the transcript. Exactly one of:',
     '      "closed"    — prospect committed, paid, or clearly agreed to buy on this call',
     '      "follow_up" — the deal is ALIVE with a genuine path forward: a booked next call, active thinking time, or a spouse/partner check the prospect intends to complete. There must be real intent to continue — not just the absence of a "no".',
@@ -2196,7 +2197,6 @@ async function analyzeCall(fathomCallId, userId) {
     var stageColumns = stageColumnsFromGrader(graderParsed, normalized.turns);
 
     var salesVerdict = salesCallVerdict(graderParsed);
-    var automaticExclusion = salesCallAutoExclusion.fromVerdict(salesVerdict);
     var analysisPayload = {
       fathom_call_id:      fathomCallId,
       user_id:             userId,
@@ -2270,6 +2270,7 @@ async function analyzeCall(fathomCallId, userId) {
     // Thread 2 still applies: a closed outcome displays 100, but its earned
     // source is now the independently reviewed eligibility Close record.
     applyStageEligibilityToPayload(analysisPayload, stageColumns, effectiveOutcome);
+    var automaticExclusion = salesCallAutoExclusion.fromAnalysis(analysisPayload);
     // H752: dedicated scheduling assessment disconnected; preserve existing saved evidence.
     // H754: general section coaching completes inside the analysis claim. Failure
     // leaves the grade intact and is retrievable as unreviewed coverage.

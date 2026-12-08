@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /*
- * Apply the same narrow automatic non-sales rule to calls graded before it
- * shipped. Default is a read-only plan. Pass --apply only after reviewing its
- * count. Human decisions always win, and logistics-only calls are excluded
- * from this script on purpose because they stay in the manager queue.
+ * Apply the automatic no-sales rule to calls graded before it shipped. Default
+ * is a read-only plan. Pass --apply only after reviewing its count. Human
+ * decisions always win; a merely unclosed sales conversation is never a target.
  */
 'use strict';
 
@@ -22,16 +21,18 @@ const pick = (name) => {
 
 async function main() {
   const admin = createClient(pick('SUPABASE_URL'), pick('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
-  const verdictRead = await admin.from('call_analyses')
-    .select('fathom_call_id, user_id, sales_call_verdict, sales_call_reason_class')
-    .eq('sales_call_verdict', 'not_sales')
-    .limit(2000);
-  if (verdictRead.error) throw new Error('read verdicts: ' + verdictRead.error.message);
+  const analyses = [];
+  for (let from = 0; ; from += 1000) {
+    const verdictRead = await admin.from('call_analyses')
+      .select('fathom_call_id, user_id, sales_call_verdict, sales_call_reason_class, sales_call_reason, overall_summary, stage_eligibility')
+      .eq('status', 'done')
+      .range(from, from + 999);
+    if (verdictRead.error) throw new Error('read analyses: ' + verdictRead.error.message);
+    analyses.push(...(verdictRead.data || []));
+    if ((verdictRead.data || []).length < 1000) break;
+  }
 
-  const candidates = (verdictRead.data || []).filter((row) => autoExclusion.fromVerdict({
-    verdict: row.sales_call_verdict,
-    reason_class: row.sales_call_reason_class,
-  }).excluded);
+  const candidates = analyses.filter((row) => autoExclusion.fromAnalysis(row).excluded);
   const callsById = new Map();
   for (let i = 0; i < candidates.length; i += 100) {
     const ids = candidates.slice(i, i + 100).map((row) => row.fathom_call_id);
@@ -49,10 +50,10 @@ async function main() {
     if (!call) { skipped.missing++; return; }
     if (call.not_sales_marked_by) { skipped.human++; return; }
     if (!autoExclusion.canApply(call)) { skipped.already++; return; }
-    targets.push({ call, decision: autoExclusion.fromVerdict({ verdict: row.sales_call_verdict, reason_class: row.sales_call_reason_class }) });
+    targets.push({ call, decision: autoExclusion.fromAnalysis(row) });
   });
 
-  console.log('clear non-sales verdicts: ' + candidates.length);
+  console.log('automatic no-sales findings: ' + candidates.length);
   console.log('to exclude: ' + targets.length + ' · already excluded: ' + skipped.already + ' · human decision kept: ' + skipped.human + ' · missing: ' + skipped.missing);
   if (!APPLY) { console.log('Plan only. Pass --apply to make these exclusions.'); return; }
 
