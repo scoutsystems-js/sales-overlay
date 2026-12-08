@@ -13,12 +13,14 @@ var { retractExcludedCall } = require('./excluded-call-retraction');
 
 async function markNotSalesCall(admin, args) {
   var a = args || {};
+  var system = a.source === 'system';
+  if (!system && (!a.actor || !a.actor.id)) throw new Error('actor required for a human not-sales mark');
   var up = await admin.from('fathom_calls').update({
     not_a_sales_call:      a.marked === true,
-    exclusion_reason:      null,
-    not_sales_marked_by:   a.actor.id,
+    exclusion_reason:      system ? (a.exclusionReason || null) : null,
+    not_sales_marked_by:   system ? null : a.actor.id,
     not_sales_marked_at:   new Date().toISOString(),
-    not_sales_marked_role: markRoleFor(a.actor, a.ownerProfile),
+    not_sales_marked_role: system ? null : markRoleFor(a.actor, a.ownerProfile),
   }).eq('id', a.callId).select('id, not_a_sales_call, not_sales_marked_role').single();
   if (up.error) throw new Error('update: ' + up.error.message);
   if (a.marked === true) {

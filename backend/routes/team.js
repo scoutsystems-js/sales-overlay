@@ -1197,21 +1197,17 @@ router._isCoachingReviewEligible = isCoachingReviewEligible;
 router._readCallChunks = readCallChunks;
 
 
-/* ⚠⚠ THE REVIEW QUEUE (Justin's ruling 2026-09-03, H712). Every "not a sales call" verdict the
-   grader writes (call_analyses.sales_call_verdict, v38+) lands here with its reason. A manager
-   (or above — teamGate; a closer confirming their own call is the H352 shape Justin has not
-   ruled) CONFIRMS or CORRECTS. NOTHING IS AUTO-MARKED: a confirmation goes through the ONE
-   not-a-sales-call mark (lib/not-sales-mark.js), the only thing that removes a call from a
-   rate. Confirmations and corrections are counted separately — a correction is data. */
+/* Clear-cut non-sales calls are excluded during grading. This queue is only for
+   the uncertain cases where a manager's judgment adds information. */
 router.get('/verdict-queue', teamGate, async function (req, res) {
   try {
     var admin = getAdmin();
     var team = await resolveTeam(admin, req);
     var ids = team.memberIds || [];
-    if (!ids.length) return res.json({ pending: [], counts: { pending: 0, confirmed: 0, corrected: 0 } });
+    if (!ids.length) return res.json({ pending: [], counts: { pending: 0, confirmed: 0, corrected: 0, automated: 0 } });
     var calls = [];
     for (var i = 0; i < ids.length; i += CHUNK) {
-      var cq = await admin.from('fathom_calls').select('id, user_id, title, call_date, not_a_sales_call')
+      var cq = await admin.from('fathom_calls').select('id, user_id, title, call_date, not_a_sales_call, exclusion_reason')
         .in('user_id', ids.slice(i, i + CHUNK)).is('duplicate_of', null).order('call_date', { ascending: false }).limit(1000);
       if (cq.error) throw new Error('fathom_calls: ' + cq.error.message);
       calls = calls.concat(cq.data || []);
@@ -1227,10 +1223,12 @@ router.get('/verdict-queue', teamGate, async function (req, res) {
       verdicts = verdicts.concat(vq.data || []);
     }
     var nameOf = await nameMapFor(admin, ids);
-    var counts = { pending: 0, confirmed: 0, corrected: 0 };
+    var autoExclusion = require('../lib/sales-call-auto-exclusion');
+    var counts = { pending: 0, confirmed: 0, corrected: 0, automated: 0 };
     var pending = [];
     verdicts.forEach(function (v) {
       var c = byId[v.fathom_call_id]; if (!c) return;
+      if (autoExclusion.isSystemExclusion(c)) { counts.automated++; return; }
       if (v.sales_call_review === 'confirmed') { counts.confirmed++; return; }
       if (v.sales_call_review === 'corrected') { counts.corrected++; return; }
       if (c.not_a_sales_call === true) { counts.confirmed++; return; }   // a person already marked it by the button

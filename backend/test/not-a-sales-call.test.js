@@ -220,6 +220,6 @@ test('⚠⚠ THE ENDPOINT ENFORCES SERVER-SIDE — not by hiding a button', () =
   /* ⚠ MOVED 2026-09-03 (H712): the role stamp is written by the ONE mark in lib/not-sales-mark.js, which the route calls. */
   assert.ok(/markNotSalesCall\(admin, \{ callId: callId, ownerId: ownerId, actor: actor, ownerProfile: ownerProfile, marked: marked \}\)/.test(body), 'the route writes through the one mark');
   const lib = live(fs.readFileSync(path.join(ROOT, 'lib', 'not-sales-mark.js'), 'utf8'));
-  assert.ok(/not_sales_marked_role: markRoleFor\(/.test(lib), 'records which role acted');
+  assert.ok(/not_sales_marked_role:\s*system \? null : markRoleFor\(/.test(lib), 'records which role acted');
   assert.ok(!/canTagOutcome\(/.test(body), 'must NOT use the outcome rule — it blocks managed reps');
 });

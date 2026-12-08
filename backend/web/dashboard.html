@@ -2173,6 +2173,7 @@
     .vq-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
     .vq-title { font-size: var(--fs-body); font-weight: var(--fw-emphasis); color: var(--text); }
     .vq-counts { font-size: var(--fs-label); color: var(--text); opacity: .75; }
+    .vq-notice { margin: 0 0 10px; color: var(--accent); font-size: var(--fs-secondary); font-weight: var(--fw-emphasis); }
     .vq-empty { font-size: var(--fs-secondary); color: var(--text); opacity: .85; }
     .vq-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }
     .vq-main { flex: 1; min-width: 0; }
@@ -7749,6 +7750,7 @@
     teamRecs:       null,   teamRecsLoading: false,
     teamCoachable:  null,   teamCoachableLoading: false,   // H726: coachable moments (Team → Coaching) — the pairs are one kind within it
     teamCallReview: null,   teamCallReviewLoading: false,
+    verdictNotice: null,    // short confirmation after a manager resolves an uncertain call
     teamCallReviewFilters: { rep: '', outcome: '', section: '', sort: 'score' },
     coachingSelectedRep: null, coachingSelectedMoment: 0,
     repLineOpen: {},   // H734: which rep rows are open on the Coachable Moments panel (by user id); resets on pivot
@@ -21084,6 +21086,7 @@
     var r = c && c.exclusion_reason;
     if (r === 'compromised_file')    return 'Compromised file';
     if (r === 'source_disconnected') return 'Can\u2019t be graded';
+    if (r && r.indexOf('classifier_') === 0) return 'Not a sales call';
     return 'Not a sales call';
   }
   function exclusionTitle(c) {
@@ -21098,6 +21101,9 @@
          reading as a backlog is exactly what this label exists to stop. */
       return 'The app that recorded this call is no longer connected, so it can\u2019t be graded. '
            + 'Reconnect it if you want calls like this graded.';
+    }
+    if (r && r.indexOf('classifier_') === 0) {
+      return 'Scout identified this as an internal, training, review, or empty recording, so it is not counted in your sales data.';
     }
     return 'A person marked this as not a sales call, so it is not counted.';
   }
@@ -21158,28 +21164,29 @@
     observeObservatoryLayout();
   }
 
-  /* ⚠⚠ THE REVIEW QUEUE (Justin's ruling 2026-09-03, H712) — managers and above. Every "not a
-     sales call" verdict the grader wrote lands here with its reason; one click confirms (through
-     the ONE mark) or corrects (it IS a sales call — data for the next fix). Nothing is
-     auto-marked. Words for a customer: what the call was and what to do. */
+  /* Managers only see calls where Scout cannot safely decide whether the call
+     belongs in sales data. Clear internal, training, review, and empty calls
+     are already excluded before they reach this queue. */
   function verdictQueueHtml(q) {
     if (!q || q._error) return q && q._error ? '<div class="vq"><div class="vq-head">Review queue could not load.</div></div>' : '';
     var pending = Array.isArray(q.pending) ? q.pending : [];
-    var c = q.counts || { pending: 0, confirmed: 0, corrected: 0 };
-    var head = '<div class="vq-head"><span class="vq-title">Calls that look like they are not sales calls</span>'
-      + '<span class="vq-counts">' + pending.length + ' to review \u00b7 ' + (c.confirmed || 0) + ' confirmed \u00b7 ' + (c.corrected || 0) + ' corrected</span></div>';
-    if (!pending.length) return '<div class="vq">' + head + '<div class="vq-empty">Nothing waiting. New calls are checked as they are graded.</div></div>';
+    var c = q.counts || { pending: 0, confirmed: 0, corrected: 0, automated: 0 };
+    var noticeText = (typeof state !== 'undefined' && state && state.verdictNotice) || '';
+    var notice = noticeText ? '<div class="vq-notice">' + escapeHtml(noticeText) + '</div>' : '';
+    var head = '<div class="vq-head"><span class="vq-title">Calls needing your judgment</span>'
+      + '<span class="vq-counts">' + pending.length + ' to review \u00b7 ' + (c.automated || 0) + ' automatically excluded</span></div>';
+    if (!pending.length) return '<div class="vq">' + head + notice + '<div class="vq-empty">Nothing waiting. New calls are checked as they are graded.</div></div>';
     var rows = pending.map(function (p) {
       return '<div class="vq-row" id="vq-' + escapeHtml(p.call_id) + '">'
         + '<div class="vq-main"><div class="vq-call">' + escapeHtml(p.title || 'Untitled call') + ' <span class="vq-meta">' + escapeHtml(formatNaturalDate(p.call_date)) + (p.rep ? ' \u00b7 ' + escapeHtml(p.rep) : '') + '</span></div>'
         + '<div class="vq-reason">' + escapeHtml(p.reason || 'No reason was given.') + '</div></div>'
         + '<div class="vq-actions">'
-        + '<button type="button" class="obj-btn" onclick="reviewVerdict(\'' + escapeHtml(p.call_id) + '\', \'confirm\')">Confirm: Not a Sales Call</button>'
-        + '<button type="button" class="obj-btn vq-correct" onclick="reviewVerdict(\'' + escapeHtml(p.call_id) + '\', \'correct\')">It Is a Sales Call</button>'
+        + '<button type="button" class="obj-btn" onclick="reviewVerdict(\'' + escapeHtml(p.call_id) + '\', \'confirm\')">Exclude From Sales Data</button>'
+        + '<button type="button" class="obj-btn vq-correct" onclick="reviewVerdict(\'' + escapeHtml(p.call_id) + '\', \'correct\')">Keep As a Sales Call</button>'
         + '<button type="button" class="obj-btn" onclick="openCallReview(\'' + escapeHtml(p.call_id) + '\', \'' + escapeHtml(p.user_id || '') + '\')">Open</button>'
         + '</div></div>';
     }).join('');
-    return '<div class="vq">' + head + rows + '</div>';
+    return '<div class="vq">' + head + notice + rows + '</div>';
   }
   function canSeeVerdictQueue() { return !!(state.me && (state.me.role === 'manager' || state.me.role === 'owner')); }
   async function loadVerdictQueue() {
@@ -21203,6 +21210,9 @@
       if (res.status === 401) { clearSession(); window.location.replace('/login'); return; }
       if (!res.ok) { var d = null; try { d = await res.json(); } catch (e) {} throw new Error((d && d.error) || ('HTTP ' + res.status)); }
       state.callLibraryCache = null;
+      state.verdictNotice = decision === 'confirm'
+        ? 'Removed from team sales data.'
+        : 'Kept as a sales call.';
       await loadVerdictQueue();
       if (decision === 'confirm') await loadCallLibrary(0);
     } catch (err) {

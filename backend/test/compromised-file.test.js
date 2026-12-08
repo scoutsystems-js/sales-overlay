@@ -109,7 +109,7 @@ test('a human mark clears the reason in BOTH directions', () => {
      Calls-page button and the review queue's confirm. The subject (un-marking clears the reason) is unchanged. */
   const upd = fs.readFileSync(path.join(__dirname, '..', 'lib', 'not-sales-mark.js'), 'utf8');
   assert.ok(upd.length > 500, 'lib slice is too small');
-  assert.ok(/exclusion_reason:\s*null/.test(upd),
+  assert.ok(/exclusion_reason:\s*system \? \(a\.exclusionReason \|\| null\) : null/.test(upd),
     'un-marking must clear the reason or the call returns still wearing the badge');
 });
 

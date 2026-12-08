@@ -25,10 +25,12 @@ function world() {
   const calls = { c1: { id: 'c1', user_id: 'A', title: 'SLR Team Meeting', call_date: '2026-09-02T10:00:00Z', not_a_sales_call: null, duplicate_of: null },
     c2: { id: 'c2', user_id: 'A', title: 'Morning Meeting', call_date: '2026-09-01T10:00:00Z', not_a_sales_call: true, duplicate_of: null },
     c3: { id: 'c3', user_id: 'A', title: 'GARR & SLRiches', call_date: '2026-08-30T10:00:00Z', not_a_sales_call: null, duplicate_of: null },
+    c4: { id: 'c4', user_id: 'A', title: 'Recording stub', call_date: '2026-08-31T10:00:00Z', not_a_sales_call: true, exclusion_reason: 'classifier_recording_stub', duplicate_of: null },
     cz: { id: 'cz', user_id: 'Z', title: 'Elsewhere', call_date: '2026-09-02T10:00:00Z', not_a_sales_call: null, duplicate_of: null } };
   const analyses = { c1: { fathom_call_id: 'c1', sales_call_verdict: 'not_sales', sales_call_reason: 'two internal staff, no prospect present', sales_call_reason_class: 'no_prospect_internal_staff', sales_call_review: null },
     c2: { fathom_call_id: 'c2', sales_call_verdict: 'not_sales', sales_call_reason: 'a standup', sales_call_reason_class: 'no_prospect_internal_staff', sales_call_review: 'confirmed' },
     c3: { fathom_call_id: 'c3', sales_call_verdict: 'not_sales', sales_call_reason: 'a regulator doing due diligence, nobody being sold to', sales_call_reason_class: 'no_prospect_internal_staff', sales_call_review: null },
+    c4: { fathom_call_id: 'c4', sales_call_verdict: 'not_sales', sales_call_reason: 'no participant joined', sales_call_reason_class: 'recording_stub', sales_call_review: null },
     cz: { fathom_call_id: 'cz', sales_call_verdict: 'not_sales', sales_call_reason: 'x', sales_call_reason_class: 'recording_stub', sales_call_review: null } };
   const log = [];
   const admin = { auth: { admin: { listUsers: async () => ({ data: { users: [{ id: 'A', email: 'ava@x.io' }, { id: 'mgr', email: 'mia@x.io' }, { id: 'Z', email: 'zed@x.io' }] }, error: null }) } },
@@ -74,7 +76,7 @@ test('⚠⚠ a manager sees the team\'s PENDING verdicts with the reason; confir
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.deepStrictEqual(r.body.pending.map((p) => p.call_id), ['c1', 'c3'], 'pending, newest first, own team only');
   assert.strictEqual(r.body.pending[0].reason, 'two internal staff, no prospect present');
-  assert.deepStrictEqual(r.body.counts, { pending: 2, confirmed: 1, corrected: 0 });
+  assert.deepStrictEqual(r.body.counts, { pending: 2, confirmed: 1, corrected: 0, automated: 1 });
 });
 
 test('⚠⚠ CONFIRM goes through the ONE mark — exactly one fathom_calls update, by the lib, with the manager stamped — and the review is stamped; CORRECT stamps only and touches no call', async () => {
@@ -92,7 +94,7 @@ test('⚠⚠ CONFIRM goes through the ONE mark — exactly one fathom_calls upda
   assert.strictEqual(w.log.filter((l) => l.table === 'fathom_calls').length, 0, 'a correction never touches the call');
   assert.strictEqual(w.analyses.c3.sales_call_review, 'corrected'); assert.strictEqual(w.calls.c3.not_a_sales_call, null);
   const after = await call(appFor('mgr', 'manager', w), 'GET', '/team/verdict-queue');
-  assert.deepStrictEqual(after.body.counts, { pending: 0, confirmed: 2, corrected: 1 });
+  assert.deepStrictEqual(after.body.counts, { pending: 0, confirmed: 2, corrected: 1, automated: 1 });
 });
 
 test('⚠ a call outside the manager\'s team is refused; a bad decision is a 400', async () => {
@@ -116,9 +118,9 @@ test('⚠⚠ ONE REMOVER: no route writes not_a_sales_call itself — only lib/n
 test('⚠ the panel renders from a fixture: the reason in plain language, three actions per row, and an honest empty state', () => {
   const LIVE = stripComments(fs.readFileSync(path.join(__dirname, '..', 'web', 'dashboard.html'), 'utf8'));
   const fn = new Function('escapeHtml', 'formatNaturalDate', fnBody(LIVE, 'verdictQueueHtml') + '\n return verdictQueueHtml;')((s) => String(s), () => 'Sep 2');
-  const html = fn({ pending: [{ call_id: 'c1', user_id: 'A', title: 'SLR Team Meeting', call_date: '2026-09-02', rep: 'Ava', reason: 'two internal staff, no prospect present' }], counts: { pending: 1, confirmed: 4, corrected: 1 } });
-  assert.ok(/two internal staff, no prospect present/.test(html) && /1 to review · 4 confirmed · 1 corrected/.test(html));
+  const html = fn({ pending: [{ call_id: 'c1', user_id: 'A', title: 'SLR Team Meeting', call_date: '2026-09-02', rep: 'Ava', reason: 'two internal staff, no prospect present' }], counts: { pending: 1, automated: 4 } });
+  assert.ok(/two internal staff, no prospect present/.test(html) && /Calls needing your judgment/.test(html) && /1 to review · 4 automatically excluded/.test(html));
   assert.ok(/reviewVerdict\('c1', 'confirm'\)/.test(html) && /reviewVerdict\('c1', 'correct'\)/.test(html) && /openCallReview\('c1', 'A'\)/.test(html), 'confirm, correct, open — Open names the call\'s OWNER (H723: a manager opening a rep\'s call must pivot first)');
   assert.ok(!/verdict|classifier|grader|not_sales/.test(html.replace(/reviewVerdict/g, '')), 'no internal words for a customer');
-  assert.ok(/Nothing waiting/.test(fn({ pending: [], counts: { pending: 0, confirmed: 0, corrected: 0 } })));
+  assert.ok(/Nothing waiting/.test(fn({ pending: [], counts: { pending: 0, confirmed: 0, corrected: 0, automated: 0 } })));
 });

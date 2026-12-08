@@ -95,6 +95,8 @@ const { getAreasForUser } = require('./coaching-areas');
 // The per-criterion qualification check (2026-08-26) — the comparison that
 // qualification_covered never made.
 const qualCheck = require('./qualification-check');
+const salesCallAutoExclusion = require('./sales-call-auto-exclusion');
+const { markNotSalesCall } = require('./not-sales-mark');
 
 // Which transcript path a call takes. 'zoom' → Zoom (call_connections + VTT);
 // anything else (fathom / null / legacy pre-source rows) → Fathom, unchanged.
@@ -2193,6 +2195,8 @@ async function analyzeCall(fathomCallId, userId) {
     // in the production call path; those facilities remain offline QA tools.
     var stageColumns = stageColumnsFromGrader(graderParsed, normalized.turns);
 
+    var salesVerdict = salesCallVerdict(graderParsed);
+    var automaticExclusion = salesCallAutoExclusion.fromVerdict(salesVerdict);
     var analysisPayload = {
       fathom_call_id:      fathomCallId,
       user_id:             userId,
@@ -2243,12 +2247,9 @@ async function analyzeCall(fathomCallId, userId) {
       prospect_name:            resolvedProspect.name,
       prospect_name_source:     resolvedProspect.source,
       prospect_name_confidence: resolvedProspect.confidence,
-      /* ⚠⚠ H708: the verdict and its reason are STORED FOR REVIEW ONLY. Nothing here or
-         anywhere else writes fathom_calls.not_a_sales_call from them until Justin has
-         seen the blind score and ruled the threshold. A human mark always wins. */
-      sales_call_verdict:      salesCallVerdict(graderParsed).verdict,
-      sales_call_reason_class: salesCallVerdict(graderParsed).reason_class,
-      sales_call_reason:       salesCallVerdict(graderParsed).reason,
+      sales_call_verdict:      salesVerdict.verdict,
+      sales_call_reason_class: salesVerdict.reason_class,
+      sales_call_reason:       salesVerdict.reason,
       analyzed_at:         new Date().toISOString(),
       prompt_version:      ANALYSIS_PROMPT_VERSION,
       status:              'done',
@@ -2280,10 +2281,30 @@ async function analyzeCall(fathomCallId, userId) {
       .upsert(analysisPayload, { onConflict: 'fathom_call_id' });
     if (upsert.error) throw new Error('call_analyses upsert: ' + upsert.error.message);
 
+    /* Clear categories do not need a manager to repeat Scout's conclusion:
+       recording stubs, internal meetings, review calls, training and roleplay.
+       A person's prior call-type decision always wins; ambiguous classifications
+       stay in the manager review queue. The shared mark retracts older coaching
+       and evidence before this run can replace it. */
+    if (automaticExclusion.excluded && salesCallAutoExclusion.canApply(callRow)) {
+      await markNotSalesCall(admin, {
+        callId: fathomCallId,
+        ownerId: userId,
+        marked: true,
+        source: 'system',
+        exclusionReason: automaticExclusion.reason,
+        reanalyze: false,
+      });
+      callRow.not_a_sales_call = true;
+      callRow.exclusion_reason = automaticExclusion.reason;
+      console.log('[analysis] call=%s automatically excluded: %s', fathomCallId, automaticExclusion.reason);
+    }
+
     // Highlights: insert the new set FIRST, then delete the prior rows — so a
     // failed/empty extraction (or a failed insert) never wipes a call's existing
     // highlights. Non-fatal: grades are already saved.
     var sanitizedHighlights = sanitizeHighlights(highlightParsed, callRow.duration_seconds);
+    if (callRow.not_a_sales_call === true) sanitizedHighlights = [];
 
     // ─── 6a: verify each highlight's speaker against the transcript ──────
     // On a matched call the model is READING labelled turns rather than
