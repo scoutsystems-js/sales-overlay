@@ -8,6 +8,8 @@
   async function mount(host) {
     if(!host)return;
     host.textContent='';
+    try { if ((await call('/hubspot/availability')).available !== true) return; }
+    catch (_) { return; }
     var label=document.createElement('p'); label.textContent='HubSpot';host.appendChild(label);
     var detail=document.createElement('p');detail.setAttribute('role','status');host.appendChild(detail);
     try {

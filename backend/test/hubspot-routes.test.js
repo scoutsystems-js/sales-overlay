@@ -32,6 +32,17 @@ test('status requires a current active team administrator and remains unavailabl
   assert.doesNotMatch(await error.text(),/private database detail/);
 });
 
+test('availability requires an active user and reflects the closed release gate', async t => {
+  const url = await fixture(t);
+  assert.equal((await fetch(url+'/availability')).status,401);
+  assert.equal((await fetch(url+'/availability',{headers:{Authorization:'inactive'}})).status,403);
+  for (const id of ['admin','rep']) {
+    const response=await fetch(url+'/availability',{headers:{Authorization:id}});
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await response.json(),{available:false});
+  }
+});
+
 test('connect, callback, refresh and disconnect do not operate while lifecycle is incomplete', async t => {
   const url = await fixture(t);
   for (const [method, route] of [['POST','/connect'],['GET','/callback'],['POST','/refresh'],['DELETE','/connection']]) {

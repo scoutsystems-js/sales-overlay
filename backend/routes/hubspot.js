@@ -82,6 +82,10 @@ function createHubSpotRouter(options = {}) {
       return reader?.access ? (await reader.access(req.hubspotTeam,req.user.id)).ownerId : await store.closerIdentity(req.hubspotTeam,req.user.id);
     } catch (_) { return null; }
   }
+  // UI availability follows the same hard-coded release gate as the runtime.
+  router.get('/availability', authenticate, gate, run(async (_req,res) => {
+    res.json({available:HUBSPOT_RELEASE_READY});
+  }));
   router.get('/callback', run(async (_req,res) => {
     prepared();
     res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");

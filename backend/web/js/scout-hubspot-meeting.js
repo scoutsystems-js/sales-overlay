@@ -1,6 +1,15 @@
 (function () {
   'use strict';
   var form=document.getElementById('hubspotMeetingForm'), output=document.getElementById('hubspotMeetingResult');
+  var control=document.getElementById('hubspotMeetingControl');
+  (async function () {
+    try {
+      var session=JSON.parse(localStorage.getItem('scout_session_v1')||'null');
+      if (!session || !session.access_token) return;
+      var response=await fetch('/hubspot/availability',{headers:{Authorization:'Bearer '+session.access_token}});
+      if (response.ok && (await response.json()).available === true) control.hidden=false;
+    } catch (_) { /* Fail closed when availability cannot be verified. */ }
+  })();
   var requestId=0;
   form.addEventListener('submit',async function(event){
     event.preventDefault();var thisRequest=++requestId;output.textContent='Checking HubSpot…';
