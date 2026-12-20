@@ -1,8 +1,8 @@
-# HubSpot project app — configuration draft, not created or uploaded
+# HubSpot project app — user reports build #1 deployed, not installed
 
-HubSpot's current developer platform uses a project-based OAuth app. Justin reports that the Scout Systems HubSpot Development account now exists. The official npm package @hubspot/cli 8.21.0 was installed locally in ~/.local/scout-hubspot-cli with lifecycle scripts disabled; it has not been authenticated. No HubSpot app or credentials were created. HubSpot's user-level app documentation specifies platform `2026.09` and CLI `8.15.0` or later; its CLI installation guide currently recommends `8.19.0`. Authentication and upload require separate authorization.
+HubSpot's current developer platform uses a project-based OAuth app. Justin reports that CLI sign-in, upload and deployment of build #1 succeeded; the app is private, OAuth and user-level, with zero installs. The official npm package @hubspot/cli 8.21.0 was installed locally in ~/.local/scout-hubspot-cli with lifecycle scripts disabled. HubSpot's user-level app documentation specifies platform `2026.09` and CLI `8.15.0` or later. No credentials were read or copied during this local review.
 
-The local candidate project under hubspot-project is a minimal, hand-authored draft and has not been uploaded or validated by HubSpot. Its intended settings are:
+The local candidate project under hubspot-project is a minimal, hand-authored draft. Justin reports HubSpot accepted and deployed the corrected build. Its settings are:
 
 ```json
 {
@@ -12,7 +12,7 @@ The local candidate project under hubspot-project is a minimal, hand-authored dr
 }
 ```
 
-The relevant portion of the generated `src/app/app-hsmeta.json` would be:
+The local `src/app/app-hsmeta.json` contains:
 
 ```json
 {
@@ -29,15 +29,16 @@ The relevant portion of the generated `src/app/app-hsmeta.json` would be:
       "requiredScopes": ["crm.objects.contacts.read", "crm.objects.owners.read"],
       "optionalScopes": [],
       "conditionallyRequiredScopes": []
-    }
+    },
+    "permittedUrls": {"fetch": [], "iframe": [], "img": []}
   }
 }
 ```
 
-This is a draft, not a CLI-generated or validated project. Private OAuth distribution is an allowlisted pilot and has HubSpot's account limit; marketplace distribution is a later decision. Verify the canonical production origin and actual API/association scopes before upload. HubSpot says account-level apps cannot currently be migrated to user-level, so make this decision before creating the app.
+This was hand-authored rather than CLI-generated. HubSpot's Auth page also reports `oauth` as a required scope; Scout includes it in its authorization request alongside the two CRM read scopes. Private OAuth distribution is an allowlisted pilot and has HubSpot's account limit; marketplace distribution is a later decision. Verify the canonical production origin and actual API/association access during the pilot. HubSpot says account-level apps cannot currently be migrated to user-level.
 
 **Release blocker:** The local closer flow uses their own user-level token and refreshes it, but real user-level permissions, introspection and refresh behavior have not been verified. Keep the gate closed until pilot checks are complete. HubSpot supports the 2026-09 owners list and reading associations on a record; the closer uses the paginated owners list and a single meeting detail request per meeting, never bulk association operations.
 
-After separate approval: using the existing development account and installed CLI, run `~/.local/scout-hubspot-cli/node_modules/.bin/hs account auth` and complete authentication privately; review the local draft and create/register the project using the current CLI workflow, choosing App, private distribution and OAuth. Compare generated configuration before upload. `hs project upload` creates or updates remote project resources and is a separate external action; do not run it without authorization. Once uploaded, the app component's Auth tab supplies a client ID and secret for server-only Railway configuration. A HubSpot administrator must approve/install the app and allow the pilot closer to authorize if required. Never paste credentials into chat or commit them.
+After the Scout release prerequisites and separate action-time authorization, an authorized HubSpot administrator must approve/install the app and pilot closers must authorize individually. The app component's Auth tab supplies a client ID and secret for server-only Railway configuration. Never paste credentials into chat or commit them.
 
 Sources: https://developers.hubspot.com/docs/apps/developer-platform/build-apps/create-an-app ; https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/user-level-apps ; https://developers.hubspot.com/docs/developer-tooling/local-development/hubspot-cli/install-the-cli

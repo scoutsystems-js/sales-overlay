@@ -1,9 +1,8 @@
 'use strict';
 
-// Unwired provider adapter. It does not persist credentials, select a team,
-// expose routes, refresh automatically, or revoke grants.
+// Provider adapter; lifecycle persistence and authorization live in their own modules.
 const ALLOWED_SCOPES = new Set(['oauth', 'crm.objects.contacts.read', 'crm.objects.deals.read', 'crm.objects.owners.read']);
-const PILOT_SCOPES = Object.freeze(['crm.objects.contacts.read', 'crm.objects.owners.read']);
+const PILOT_SCOPES = Object.freeze(['oauth', 'crm.objects.contacts.read', 'crm.objects.owners.read']);
 
 function readHubSpotConfig(env = process.env) {
   const key = env.HUBSPOT_TOKEN_KEY;

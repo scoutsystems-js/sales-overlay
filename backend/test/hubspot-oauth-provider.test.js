@@ -32,10 +32,26 @@ test('configuration fails closed by default and never permits write scopes', () 
   assert.throws(()=>readHubSpotConfig({}),/hubspot_not_configured/);
   const env={HUBSPOT_ENABLED:'true',HUBSPOT_CLIENT_ID:'client',HUBSPOT_CLIENT_SECRET:'secret',HUBSPOT_REDIRECT_URI:'https://scout.example/hubspot/callback',HUBSPOT_TOKEN_KEY:Buffer.alloc(32,7).toString('base64')};
   const cfg=readHubSpotConfig(env);
-  assert.deepEqual(cfg.scopes,['crm.objects.contacts.read','crm.objects.owners.read']);
+  assert.deepEqual(cfg.scopes,['oauth','crm.objects.contacts.read','crm.objects.owners.read']);
   assert.throws(()=>readHubSpotConfig({...env,HUBSPOT_ENABLED:'false'}),/hubspot_not_configured/);
   assert.throws(()=>readHubSpotConfig({...env,HUBSPOT_TOKEN_KEY:'bad'}),/hubspot_not_configured/);
   assert.throws(()=>createHubSpotOAuth({...cfg,scopes:['crm.objects.deals.write']}),/hubspot_not_configured/);
+});
+
+test('pilot authorization requests the deployed app scopes and rejects incomplete grants', async () => {
+  const env={HUBSPOT_ENABLED:'true',HUBSPOT_CLIENT_ID:'client',HUBSPOT_CLIENT_SECRET:'secret',HUBSPOT_REDIRECT_URI:'https://www.scoutsystems.io/hubspot/callback',HUBSPOT_TOKEN_KEY:Buffer.alloc(32,7).toString('base64')};
+  const cfg=readHubSpotConfig(env);
+  let granted=['oauth','crm.objects.contacts.read','crm.objects.owners.read'];
+  const client=createHubSpotOAuth(cfg,async()=>reply(200,{access_token:'access',refresh_token:'refresh',expires_in:1800,hub_id:123,scopes:granted}));
+  const url=new URL(client.authorizationUrl('s'.repeat(43)));
+  assert.deepEqual(url.searchParams.get('scope').split(' '),granted);
+  assert.equal(url.searchParams.get('redirect_uri'),env.HUBSPOT_REDIRECT_URI);
+  await client.exchange('code');
+  for(const missing of granted.slice()) {
+    const all=['oauth','crm.objects.contacts.read','crm.objects.owners.read'];
+    granted=all.filter(scope=>scope!==missing);
+    await assert.rejects(client.exchange('code'),/hubspot_invalid_token_response/);
+  }
 });
 
 test('closer identity must be active and belong to the exchanged app and portal',async()=>{
