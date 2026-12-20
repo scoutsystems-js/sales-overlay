@@ -5,6 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+test('supporting details and links remain available in an expandable section', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'web', 'scout-ai.html'), 'utf8');
+  assert.match(source, /<details class="answer-evidence"><summary>Show supporting details and calls<\/summary>/);
+  assert.match(source, /function clipUrl\(example\)/);
+});
+
 test('Scout AI has a private question page, not a new dashboard metric', () => {
   const file = path.join(__dirname, '..', 'web', 'scout-ai.html');
   assert.ok(fs.existsSync(file), 'Scout AI needs its own question page');

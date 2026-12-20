@@ -6,12 +6,21 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateRequest, readObjectionCohort, readObjectionCoachingComparison, readTeamObjections, readCloserObjectionOverview, readTeamObjectionLeaderboard, readCloserCloseRate, readTeamCloseRateLeaderboard, readStagePerformance, readStageExamples, readCallExamples } = require('../lib/scout-ai-reader');
 const { answerQuestion } = require('../lib/scout-ai-engine');
 const { visibleUserIds } = require('../lib/scout-ai-scope');
+const { createWeekConfirmations } = require('../lib/scout-ai-week-confirmation');
+const { _aggregateWindow } = require('../lib/team-analytics');
+const { _resolveTeam } = require('./team');
 const { resolveDisplayName } = require('../lib/display-name');
 const createWithUsage = require('../lib/model-usage').usageFor('scout-ai');
 const { CLAUDE_MODEL } = require('../config');
 
 const router = express.Router();
 let adminOverride = null;
+const weekConfirmations = createWeekConfirmations({ resolveTeam: _resolveTeam, aggregateWindow: _aggregateWindow,
+  authorize: async function (admin, actor) {
+    const result = await admin.from('user_profiles').select('role,active').eq('user_id', actor.id).maybeSingle();
+    return !result.error && !!result.data && result.data.active !== false && result.data.role === actor.role && ['manager','owner'].includes(actor.role);
+  },
+});
 
 function adminClient() {
   if (adminOverride) return adminOverride;
@@ -126,12 +135,21 @@ router.post('/ask', requireAuth, requireRole(['manager', 'owner']), async functi
     if (!question) return res.status(400).json({ error: 'Ask Scout a question first.' });
     const range = defaultRange(req.body, question);
     const admin = adminClient();
+    const actor = { id:req.user.id, role:req.userProfileRole || req.user.role };
+    const followUp = followUpContext(req.body);
+    if (followUp && followUp.type === 'confirm_team_week') {
+      if (req.body.from || req.body.to) { weekConfirmations.start(actor); return res.json({ status:'unsupported', answer:'That confirmation changed. Ask again.', evidence:null, follow_up_context:null }); }
+      try { return res.json(await weekConfirmations.confirm(admin, actor, question, followUp)); }
+      catch (_) { return res.json({ status:'unsupported', answer:'That confirmation expired or the team changed. Ask again.', evidence:null, follow_up_context:null }); }
+    }
+    const epoch = weekConfirmations.start(actor);
+    const profiles = await availableClosers(admin, actor);
     const result = await answerQuestion({
       question: question,
-      profiles: await availableClosers(admin, { id: req.user.id, role: req.user.role }),
+      profiles: profiles,
       defaultRange: range,
       priorQuestions: priorQuestions(req.body),
-      followUp: followUpContext(req.body),
+      followUp: followUp,
       model: CLAUDE_MODEL,
       create: function (params) { return createWithUsage(params, { userId: req.user.id }); },
       readObjectionCohort: function (input) { return readObjectionCohort(admin, input); },
@@ -144,6 +162,10 @@ router.post('/ask', requireAuth, requireRole(['manager', 'owner']), async functi
       readStagePerformance: function (input) { return readStagePerformance(admin, input); },
       readStageExamples: function (input) { return readStageExamples(admin, input); },
       readCallExamples: function (input) { return readCallExamples(admin, input); },
+      proposeTeamWeek: function () {
+        if (req.body.from || req.body.to) throw new Error('Explicit date range needs review');
+        return weekConfirmations.propose(admin, actor, profiles, epoch);
+      },
     });
     res.json(result);
   } catch (error) {

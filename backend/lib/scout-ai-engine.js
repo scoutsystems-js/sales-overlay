@@ -128,7 +128,16 @@ const CALL_EXAMPLES_TOOL = {
   },
 };
 
-const SCOUT_TOOLS = [COHORT_TOOL, OBJECTION_COACHING_COMPARISON_TOOL, TEAM_OBJECTIONS_TOOL, TEAM_OBJECTION_LEADERBOARD_TOOL, CLOSER_CLOSE_RATE_TOOL, STAGE_PERFORMANCE_TOOL, STAGE_EXAMPLES_TOOL, CALL_EXAMPLES_TOOL];
+const TEAM_WEEK_PROPOSAL_TOOL = {
+  name: 'propose_team_week_totals',
+  description: 'Propose, but never calculate, a manager’s team-wide count of calls and recorded closes. Use only if the request asks for both counts. Report every requested filter and period, even if unsupported. A manager must confirm the exact interpretation before any count.',
+  input_schema: { type: 'object', additionalProperties: false, properties: {
+    scope: { type: 'string', enum: ['own_team', 'other', 'unclear'] },
+    period: { type: 'string', enum: ['this_week', 'other', 'unclear'] },
+    extra_filters: { type: 'array', items: { type: 'string' }, description: 'Every additional condition or second period; empty only when none are requested.' },
+  }, required: ['scope', 'period', 'extra_filters'] },
+};
+const SCOUT_TOOLS = [COHORT_TOOL, OBJECTION_COACHING_COMPARISON_TOOL, TEAM_OBJECTIONS_TOOL, TEAM_OBJECTION_LEADERBOARD_TOOL, CLOSER_CLOSE_RATE_TOOL, STAGE_PERFORMANCE_TOOL, STAGE_EXAMPLES_TOOL, CALL_EXAMPLES_TOOL, TEAM_WEEK_PROPOSAL_TOOL];
 
 function textFrom(response) {
   return ((response && response.content) || [])
@@ -476,7 +485,9 @@ function systemPrompt(profiles, defaults) {
     'Never show a user ID or describe an internal database limitation to the user.',
     'A phrase such as “spouse” is not the same thing as the whole Partner category. Say which one you used.',
     'Question-specific cohort rates are answer-only. They do not change Scout’s normal dashboard metrics.',
-    'When you use a tool, write a short plain-language answer that names the date range and the supporting counts. Distinguish objection handling, close rate, and earned stage scores; they answer different questions.',
+    'When you use a tool, default to two or three short sentences with the date range, supporting counts, and essential caveats. Distinguish objection handling, close rate, and earned stage scores; they answer different questions.',
+    'Saved stage examples are examples, not a ranking of worst calls. A recording card can link to a saved recording with a timestamp parameter; sign-in and arrival at that timestamp are not verified. Do not claim no recording link exists or guarantee exact playback.',
+    'For casual questions asking for both team call volume and recorded closes, use propose_team_week_totals. Include every additional condition and every other period; never omit a qualifier to make it fit.',
     'Do not use Markdown, tables, headings, bullets, asterisks, or invented links. Write short plain sentences for Scout’s conversation view.',
     'The user can open the evidence cards Scout returns separately, so do not make up clips or quotes.',
     'For a team-wide objection question, distinguish the objection raised most often from the objection handled least often. They can be different.',
@@ -552,6 +563,10 @@ async function answerQuestion(options) {
   var profiles = options.profiles || [];
   var defaults = options.defaultRange;
   if (!defaults || !defaults.from || !defaults.to) throw new Error('Scout AI needs a default date range.');
+  var text = question.toLowerCase();
+  if (/\b(worst|lowest[- ]scor(?:ed|ing)|lowest score)\b/.test(text) && /\bcalls?\b/.test(text)) {
+    return { status: 'unsupported', answer: 'I can’t rank the worst calls with Scout AI’s current evidence tools. Saved stage examples are not a worst-call ranking. When a saved timestamp is available, an evidence card may link to the recording; sign-in and playback at that exact point are not verified.', evidence: null, follow_up_context: null };
+  }
   var selectedCloser = validCloserChoiceContext(options.followUp, profiles);
   if (selectedCloser) profiles = [selectedCloser];
   if (!selectedCloser) {
@@ -646,6 +661,14 @@ async function answerQuestion(options) {
       answer: textFrom(first) || 'Scout does not have an approved evidence tool for that question yet.',
       evidence: null,
     };
+  }
+  if (requestedTools.some(function (tool) { return tool.name === TEAM_WEEK_PROPOSAL_TOOL.name; })) {
+    var proposal = requestedTools.length === 1 ? requestedTools[0].input : null;
+    if (!proposal || Object.keys(proposal).sort().join(',') !== 'extra_filters,period,scope' || proposal.scope !== 'own_team' || proposal.period !== 'this_week' || !Array.isArray(proposal.extra_filters) || proposal.extra_filters.length || typeof options.proposeTeamWeek !== 'function') {
+      return { status:'unsupported', answer:'I can only propose an unfiltered count for your own team this week. Please clarify the team, period, or additional filters.', evidence:null, follow_up_context:null };
+    }
+    try { return await options.proposeTeamWeek(); }
+    catch (_) { return { status:'unsupported', answer:'I could not prepare a reliable team or time range. Please try again.', evidence:null, follow_up_context:null }; }
   }
   // Validate every requested tool before reading any fact. A made-up closer or
   // unavailable tool must fail closed; a database read failure can be returned

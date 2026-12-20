@@ -25,6 +25,72 @@ const FACTS = {
   not_handled_examples: [],
 };
 
+test('casual weekly totals produce a proposal, not a count', async () => {
+  for (const question of ['How many calls did our team take this week, and how many ended in a sale?', 'how many calls did we take this week and how many closed?', 'team calls taken and sales, how many this week?', 'how are our calls and closes looking so far this week?']) {
+    let proposed = 0;
+    const result = await answerQuestion({ question, profiles: PROFILES, defaultRange: DEFAULT_RANGE,
+      create: async () => ({content:[{type:'tool_use',id:'x',name:'propose_team_week_totals',input:{scope:'own_team',period:'this_week',extra_filters:[]}}]}),
+      readObjectionCohort: async () => { throw Error('must not read'); },
+      proposeTeamWeek: async () => { proposed++; return {status:'confirm_team_week',answer:'Review scope',follow_up_context:{type:'confirm_team_week',token:'fixture'}}; } });
+    assert.equal(result.status, 'confirm_team_week'); assert.equal(proposed, 1);
+  }
+});
+
+test('structured filters, other periods and malformed intents cannot prepare an unfiltered count', async () => {
+  for (const input of [
+    {scope:'own_team',period:'this_week',extra_filters:['only mornings']},
+    {scope:'own_team',period:'other',extra_filters:['last week']},
+    {scope:'other',period:'this_week',extra_filters:[]},
+    {scope:'own_team',period:'this_week'},
+    {scope:'own_team',period:'this_week',extra_filters:[],unexpected:true},
+  ]) {
+    const result = await answerQuestion({question:'Compare calls and sales',profiles:PROFILES,defaultRange:DEFAULT_RANGE,
+      create:async()=>({content:[{type:'tool_use',id:'x',name:'propose_team_week_totals',input}]}),readObjectionCohort:async()=>{},proposeTeamWeek:async()=>{throw Error('must not propose');}});
+    assert.equal(result.status,'unsupported');
+  }
+});
+
+test('even an omitted qualifier can only produce a scope proposal, never an automatic count', async () => {
+  let counts = 0;
+  const result = await answerQuestion({question:'calls and closes this week only in the morning',profiles:PROFILES,defaultRange:DEFAULT_RANGE,
+    create:async()=>({content:[{type:'tool_use',id:'x',name:'propose_team_week_totals',input:{scope:'own_team',period:'this_week',extra_filters:[]}}]}),
+    readObjectionCohort:async()=>{}, readTeamWeek:async()=>{counts++;},
+    proposeTeamWeek:async()=>({status:'confirm_team_week',answer:'No other filters or periods will be applied. Confirm only if this matches.',follow_up_context:{type:'confirm_team_week',token:'fixture'}})});
+  assert.equal(counts,0); assert.equal(result.status,'confirm_team_week'); assert.match(result.answer,/No other filters/);
+});
+
+test('scope preparation failures return an honest limitation', async () => {
+  const result=await answerQuestion({question:'calls and closes this week?',profiles:PROFILES,defaultRange:DEFAULT_RANGE,
+    create:async()=>({content:[{type:'tool_use',id:'x',name:'propose_team_week_totals',input:{scope:'own_team',period:'this_week',extra_filters:[]}}]}),readObjectionCohort:async()=>{},proposeTeamWeek:async()=>{throw Error('unavailable');}});
+  assert.equal(result.status,'unsupported');
+});
+
+test('worst calls are not mislabeled stage examples or guaranteed timestamp playback', async () => {
+  for (const question of ['Bring me the worst calls from this week and take me to the exact point in Fathom', 'show our lowest-scoring calls']) {
+    const result = await answerQuestion({ question, profiles: PROFILES, defaultRange: DEFAULT_RANGE,
+      create: async () => { throw Error('must not call model'); }, readObjectionCohort: async () => { throw Error('must not read'); } });
+    assert.equal(result.status, 'unsupported');
+    assert.match(result.answer, /not a worst-call ranking/);
+    assert.match(result.answer, /not verified/);
+    assert.equal(result.evidence, null);
+  }
+});
+
+test('filtered call searches and single-outcome requests are not intercepted as combined team totals', async () => {
+  for (const question of [
+    'How many calls did our team have with partner objections and how many closed?',
+    'How many of our calls closed and how many are still open?',
+    'How many calls did we take and close this week?',
+    'Show our closed calls and how many had fear objections'
+  ]) {
+    let called = false;
+    await answerQuestion({ question, profiles: PROFILES, defaultRange: DEFAULT_RANGE,
+      create: async () => { called = true; return { content: [{ type: 'text', text: 'Fixture response.' }] }; },
+      readObjectionCohort: async () => { throw Error('unexpected read'); } });
+    assert.equal(called, true, question);
+  }
+});
+
 test('the model can request only a known closer and receives Scout facts before writing', async () => {
   const requests = [];
   const toolReads = [];
@@ -150,7 +216,8 @@ test('the model can read the team objection overview without inventing a closer 
   assert.equal(result.status, 'answered');
   assert.equal(reads.length, 1);
   assert.deepEqual(reads[0], { userIds: ['josh-id'], from: DEFAULT_RANGE.from, to: DEFAULT_RANGE.to });
-  assert.equal(requests[0].tools.length, 8);
+  assert.equal(requests[0].tools.length, 9);
+  assert.ok(requests[0].tools.some(tool => tool.name === 'propose_team_week_totals'));
   assert.equal(result.evidence.most_raised.category, 'timing');
 });
 
