@@ -1,5 +1,5 @@
 'use strict';
-const { readAllPages, readMeetingContacts } = require('./hubspot-readonly-client');
+const { readScopedEvidence } = require('./hubspot-scoped-evidence');
 const { meetingEvidence } = require('./hubspot-meeting-evidence');
 
 // On-demand reads only. Owner mappings must be loaded from authoritative
@@ -13,13 +13,8 @@ function createMeetingService({store,loadOwnerIds,fetch:fetchImpl}) {
     if (!Array.isArray(ownerIds) || !ownerIds.length || ownerIds.some(id=>typeof id !== 'string' || !id)) throw new Error('hubspot_mapping_required');
     const token=await store.readAccess(teamId,before.generation);
     if (token.portalId !== before.portal_id) throw new Error('hubspot_connection_changed');
-    const opts={fetch:fetchImpl,accessToken:token.accessToken};
-    const contacts=await readAllPages({...opts,object:'contacts'});
-    const allMeetings=await readAllPages({...opts,object:'meetings'});
-    const allowed=new Set(ownerIds), meetings=allMeetings.filter(m=>allowed.has(m.properties?.hubspot_owner_id));
-    if (meetings.length > 500) throw new Error('hubspot_evidence_too_large');
-    const associations={};
-    for (const meeting of meetings) associations[meeting.id]=await readMeetingContacts({...opts,meetingId:meeting.id});
+    const beforeRequest=async()=>{const [now,ids]=await Promise.all([store.status(teamId),loadOwnerIds(teamId)]);if(!now||now.state!=='active'||now.generation!==before.generation||now.portal_id!==before.portal_id||ids.slice().sort().join('\0')!==ownerIds.slice().sort().join('\0'))throw Error('hubspot_connection_changed');};
+    const {contacts,meetings,associations}=await readScopedEvidence({fetch:fetchImpl,accessToken:token.accessToken,ownerIds,beforeRequest});
     const [after,nowOwnerIds]=await Promise.all([store.status(teamId),loadOwnerIds(teamId)]);
     if (!after || after.state !== 'active' || after.generation !== before.generation || after.portal_id !== before.portal_id
         || !Array.isArray(nowOwnerIds) || [...new Set(ownerIds)].sort().join('\0') !== [...new Set(nowOwnerIds)].sort().join('\0')) throw new Error('hubspot_connection_changed');

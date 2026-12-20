@@ -63,7 +63,7 @@ test('pilot requires explicit team and user allowlist and denies everyone else a
   const url='http://127.0.0.1:'+server.address().port+'/hubspot';
   const request=(path,id)=>fetch(url+path,{headers:{Authorization:id}});
   assert.equal((await (await request('/availability',team)).json()).available,true);
-  assert.equal((await (await request('/availability',closer)).json()).available,true);
+  assert.equal((await (await request('/availability',closer)).json()).available,false);
   assert.equal((await (await request('/availability',other)).json()).available,false);
   assert.equal((await request('/status',other)).status,403);
   profiles[closer].managed_by=other;

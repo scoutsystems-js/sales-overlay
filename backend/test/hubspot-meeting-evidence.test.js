@@ -34,7 +34,7 @@ test('meeting contact lookup uses only read-only documented detail requests and 
 test('on-demand evidence rechecks the team connection and mapping before returning results',async()=>{
   let generation='one';
   const store={status:async()=>({state:'active',generation,portal_id:'1'}),readAccess:async()=>({portalId:'1',accessToken:'fixture'})};
-  const fetch=async url=>({ok:true,json:async()=>url.includes('/contacts?') ? {results:[{id:'7',properties:{firstname:'John',lastname:'Smith'}}]} : url.includes('/meetings?') ? {results:[{id:'42',properties:{hubspot_owner_id:'5',hs_meeting_outcome:'RESCHEDULED'}}]} : {id:'42',associations:{contacts:{results:[{id:'7'}]}}}});
+  const fetch=require('./helpers/hubspot-scoped-fixture')({outcome:'RESCHEDULED'});
   const service=createMeetingService({store,loadOwnerIds:async()=>['5'],fetch});
   const result=await service('team','John Smith');
   assert.equal(result.meetings[0].meetingStatus,'rescheduled');

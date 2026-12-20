@@ -1,5 +1,5 @@
 'use strict';
-const {readAllPages,readMeetingContacts}=require('./hubspot-readonly-client');
+const {readScopedEvidence}=require('./hubspot-scoped-evidence');
 
 // Manual sync only: a successful run is usable for one hour. Failures and
 // interrupted runs never expose a prior snapshot as current.
@@ -19,21 +19,17 @@ function createHubSpotSyncService({store,provider,fetch:fetchImpl}) {
     if(token.portalId!==current.portal_id) throw new Error('hubspot_connection_changed');
     return {current,token};
   }
-  async function sync(teamId) {
+  async function sync(teamId,authorize=async()=>{}) {
+    await authorize();
     const {current,token}=await access(teamId);
     const owners=(await store.ownerIds(teamId)).slice().sort();
     if (!owners.length) throw new Error('hubspot_mapping_required');
     const operation=await store.startSync(teamId,current,owners);
     try {
-      const opts={fetch:fetchImpl,accessToken:token.accessToken};
-      const contacts=await readAllPages({...opts,object:'contacts'});
-      const all=await readAllPages({...opts,object:'meetings'});
-      const allowed=new Set(owners),meetings=all.filter(row=>allowed.has(row.properties?.hubspot_owner_id));
-      if(meetings.length>500) throw new Error('hubspot_evidence_too_large');
-      const associations={};
-      for(const meeting of meetings) associations[meeting.id]=await readMeetingContacts({...opts,meetingId:meeting.id});
-      if(!await store.finishSync(teamId,current,owners,operation,{contacts,meetings,associations})) throw new Error('hubspot_connection_changed');
-      return {state:'complete'};
+      const beforeRequest=async()=>{await authorize();const [now,ids]=await Promise.all([store.status(teamId),store.ownerIds(teamId)]);if(!now||now.state!=='active'||now.generation!==current.generation||now.binding_id!==current.binding_id||ids.slice().sort().join('\0')!==owners.join('\0'))throw Error('hubspot_connection_changed');};
+      const data=await readScopedEvidence({fetch:fetchImpl,accessToken:token.accessToken,ownerIds:owners,beforeRequest});
+      await authorize();if(!await store.finishSync(teamId,current,owners,operation,data)) throw new Error('hubspot_connection_changed');
+      return {state:'indexed_may_lag'};
     } catch (error) {try {await store.failSync(teamId,operation);} catch (_) {} throw error;}
   }
   async function current(teamId) {
@@ -42,6 +38,7 @@ function createHubSpotSyncService({store,provider,fetch:fetchImpl}) {
     const owners=(await store.ownerIds(teamId)).slice().sort();
     if(!owners.length) throw new Error('hubspot_mapping_required');
     const snapshot=await store.readSnapshot(teamId,connection,owners);
+    if(snapshot?.data?.coverage!=='indexed_may_lag') throw new Error('hubspot_sync_not_current');
     const [after,nowOwners]=await Promise.all([store.status(teamId),store.ownerIds(teamId)]);
     if (!after || after.generation!==connection.generation || after.binding_id!==connection.binding_id || nowOwners.slice().sort().join('\0')!==owners.join('\0')) throw new Error('hubspot_connection_changed');
     return {...snapshot,owners};

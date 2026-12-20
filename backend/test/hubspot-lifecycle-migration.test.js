@@ -30,7 +30,15 @@ test('migration executes and rejects replay, cross-team use and portal conflicts
     const row = (await db.query('select generation from public.hubspot_team_connections where team_id=$1',[a])).rows[0];
     const operation = '44444444-4444-4444-8444-444444444444';
     assert.equal((await db.query('select * from public.hubspot_claim_refresh($1,$2,$3)',[a,row.generation,operation])).rows.length,1);
-    assert.equal((await db.query('select public.hubspot_disconnect($1,$2) as ok',[a,row.generation])).rows[0].ok,true);
+    await db.exec(fs.readFileSync(path.join(__dirname,'../migrations/20261220043800_hubspot_refresh_recovery.sql'),'utf8'));
+    const recovery='d'.repeat(64);
+    assert.equal((await db.query('select public.hubspot_begin_recovery($1,$2,$3,$4,$5) as ok',[a,a,row.generation,recovery,browser])).rows[0].ok,true);
+    assert.equal((await db.query('select public.hubspot_finish_refresh($1,$2,$3,$4,$5,$6,$7) as ok',[a,row.generation,operation,'123','cipher-a','cipher-r',expires])).rows[0].ok,false);
+    assert.equal((await db.query('select public.hubspot_consume($1,$2,$3,$4) as ok',[a,a,recovery,browser])).rows[0].ok,true);
+    assert.equal((await db.query(bind,[a,a,recovery,browser,'999','cipher-a','cipher-r',expires])).rows[0].ok,false);
+    assert.equal((await db.query(bind,[a,a,recovery,browser,'123','cipher-a','cipher-r',expires])).rows[0].ok,true);
+    const replacement=(await db.query('select generation from public.hubspot_team_connections where team_id=$1',[a])).rows[0];
+    assert.equal((await db.query('select public.hubspot_disconnect($1,$2) as ok',[a,replacement.generation])).rows[0].ok,true);
     assert.equal((await db.query('select public.hubspot_finish_refresh($1,$2,$3,$4,$5,$6,$7) as ok',[a,row.generation,operation,'123','cipher-a','cipher-r',expires])).rows[0].ok,false);
   } finally { await db.close(); }
 });

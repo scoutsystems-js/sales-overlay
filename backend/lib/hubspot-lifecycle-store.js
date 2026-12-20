@@ -24,6 +24,13 @@ function createHubSpotLifecycleStore(db, key) {
     } catch (_) { throw new Error('hubspot_storage_failed'); }
   }
   return {
+    async profileRevision(userId) {
+      ids(userId);
+      try {const result=await db.from('hubspot_profile_revisions').select('user_id,revision').eq('user_id',userId).maybeSingle();
+        if(result.error||(result.data&&(result.data.user_id!==userId||!uuid.test(result.data.revision))))throw Error('storage');
+        return result.data?.revision || 'no-profile-change';
+      } catch (_) {throw Error('hubspot_storage_failed');}
+    },
     async status(teamId) {
       ids(teamId);
       try {
@@ -59,7 +66,7 @@ function createHubSpotLifecycleStore(db, key) {
         if(!row || row.user_id!==userId || row.team_id!==teamId || row.portal_id!==current.portal_id || row.binding_id!==current.binding_id || !/^[0-9]+$/.test(row.owner_id || '') || !uuid.test(row.token_generation || '') || !Number.isFinite(Date.parse(row.expires_at)) || (!allowExpired && Date.parse(row.expires_at)<=Date.now()+10000) || row.refresh_operation || !/^[0-9]+$/.test(row.hub_user_id || '')) throw new Error('unavailable');
         const owners=await this.ownerIds(teamId);
         if(!owners.includes(row.owner_id)) throw new Error('unavailable');
-        return {ownerId:row.owner_id,portalId:row.portal_id,hubUserId:row.hub_user_id,expiresAt:row.expires_at,generation:row.token_generation,accessToken:openToken(row.access_ciphertext,{teamId:userId,portalId:row.portal_id,key})};
+        return {ownerId:row.owner_id,portalId:row.portal_id,hubUserId:row.hub_user_id,expiresAt:row.expires_at,generation:row.token_generation,teamGeneration:current.generation,bindingId:current.binding_id,accessToken:openToken(row.access_ciphertext,{teamId:userId,portalId:row.portal_id,key})};
       } catch (_) {throw new Error('hubspot_access_unavailable');}
     },
     async closerIdentity(teamId,userId) {
@@ -136,6 +143,14 @@ function createHubSpotLifecycleStore(db, key) {
       const browser = crypto.randomBytes(32).toString('base64url');
       await rpc('hubspot_begin', { p_team:teamId, p_actor:actorId, ...hashes(state, browser) });
       return { state, browser };
+    },
+    async beginRecovery(teamId, actorId, generation) {
+      ids(teamId, actorId, generation);
+      const state = crypto.randomBytes(32).toString('base64url');
+      const browser = crypto.randomBytes(32).toString('base64url');
+      const ok=await rpc('hubspot_begin_recovery',{p_team:teamId,p_actor:actorId,p_generation:generation,...hashes(state,browser)});
+      if(ok!==true) throw new Error('hubspot_connection_changed');
+      return {state,browser};
     },
     async consume(teamId, actorId, state, browser) {
       ids(teamId, actorId);
