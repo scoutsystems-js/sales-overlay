@@ -6,13 +6,23 @@ const path = require('node:path');
 const { renderComputed } = require('./helpers/electron-render');
 const web = path.join(__dirname, '../web');
 
+test('Calendar and Account request new script URLs after the health update', () => {
+  const calendar = fs.readFileSync(path.join(web, 'calendar.html'), 'utf8');
+  const dashboard = fs.readFileSync(path.join(web, 'dashboard.html'), 'utf8');
+  for (const [html, file] of [[calendar, 'scout-calendar.js'], [calendar, 'scout-calendar-health.js'],
+    [dashboard, 'scout-calendar-account.js'], [dashboard, 'scout-calendar-health.js']]) {
+    assert.ok(html.includes('/js/' + file + '?v=calendar-health-20261220'), file + ' needs its updated URL');
+    assert.ok(!html.includes('/js/' + file + '"'), file + ' must not use the old cached URL');
+  }
+});
+
 function html(connected = true, health = {}) {
   const source = fs.readFileSync(path.join(web, 'calendar.html'), 'utf8');
   return source.replace(/<link[^>]+href="\/css\/[^>]+>/g, '')
-    .replace('<script src="/js/scout-calendar-health.js"></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar-health.js'), 'utf8') + '</script>')
+    .replace('<script src="/js/scout-calendar-health.js?v=calendar-health-20261220"></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar-health.js'), 'utf8') + '</script>')
     .replace('<script src="/js/scout-auth.js"></script>', `<script>window.__inspectionCalls=0;window.ScoutAuth={getSession:()=>({access_token:'test'}),authHeader:()=>({Authorization:'Bearer test'})};
     window.fetch=async function(url){let data=url.includes('/inspection')?(window.__inspectionCalls++,{scheduled_ghl_appointment_count:1,from:'2026-09-10',to:'2026-09-16',calendar:{name:'Primary',time_zone:'America/New_York'},appointments:[{title:'<img src=x onerror=alert(1)>',description:'Created from GHL',status:'confirmed',event_type:'default',start:'2026-09-10T14:00:00.000Z',end:'2026-09-10T15:00:00.000Z',all_day:false,organizer:{email:'owner@example.com',self:true},creator:{email:'owner@example.com',self:true},attendees:[{email:'prospect@example.com',response_status:'accepted'}],source:{title:'HighLevel appointment',host:'app.gohighlevel.com'},conference:{type:'hangoutsMeet',name:'Google Meet'},extended_property_keys:{private:['calendarId','eventId','linkedCalendarId','userCalendarId','userId'],shared:[]},recurring:false}]}):url.includes('/status')?Object.assign({configured:true,connected:${connected},connect_origin:location.origin},${JSON.stringify(health)}):{ok:true,revoked:true};return {ok:true,json:async()=>data}};</script>`)
-    .replace('<script src="/js/scout-calendar.js" defer></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar.js'), 'utf8') + '</script>')
+    .replace('<script src="/js/scout-calendar.js?v=calendar-health-20261220" defer></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar.js'), 'utf8') + '</script>')
     .replace('</head>', '<style>' + fs.readFileSync(path.join(web, 'css/style.css'), 'utf8') + fs.readFileSync(path.join(web, 'css/calendar.css'), 'utf8') + '</style></head>');
 }
 
@@ -195,7 +205,7 @@ test('a delayed inspection cannot redraw event details after Disconnect', () => 
   const source = fs.readFileSync(path.join(web, 'calendar.html'), 'utf8');
   const script = fs.readFileSync(path.join(web, 'js/scout-calendar.js'), 'utf8');
   const page = source.replace(/<link[^>]+href="\/css\/[^>]+>/g, '')
-    .replace('<script src="/js/scout-calendar-health.js"></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar-health.js'), 'utf8') + '</script>')
+    .replace('<script src="/js/scout-calendar-health.js?v=calendar-health-20261220"></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar-health.js'), 'utf8') + '</script>')
     .replace('<script src="/js/scout-auth.js"></script>', `<script>
       window.__connected=true;window.__release=null;window.ScoutAuth={getSession:()=>({access_token:'test'}),authHeader:()=>({Authorization:'Bearer test'})};
       window.scoutConfirm=async()=>true;
@@ -206,7 +216,7 @@ test('a delayed inspection cannot redraw event details after Disconnect', () => 
         return {ok:true,json:async()=>({})};
       };</script>`)
     .replace('<script src="/js/scout-modal.js"></script>', '')
-    .replace('<script src="/js/scout-calendar.js" defer></script>', '<script>'+script+'</script>')
+    .replace('<script src="/js/scout-calendar.js?v=calendar-health-20261220" defer></script>', '<script>'+script+'</script>')
     .replace('</head>', '<style>'+fs.readFileSync(path.join(web, 'css/style.css'),'utf8')+fs.readFileSync(path.join(web, 'css/calendar.css'),'utf8')+'</style></head>');
   const result = renderComputed(page, `(async()=>{
     for(let i=0;i<20&&!window.__release;i++)await new Promise(resolve=>setTimeout(resolve,10));
