@@ -1,5 +1,9 @@
 # Google Calendar — private scheduled GHL appointments LIVE
 
+## Local Calendar health update — not deployed
+
+Follow-Up Center links to Calendar even while follow-ups load or fail, and the existing getting-started card uses the real connection status while it is shown. The Calendar and Account pages report the last successful background sync and distinguish waiting, delayed, error and unknown health. The job is scheduled every two hours; **more than four hours** since the last successful sync (or connection, before the first sync) is an operational warning that sync may be delayed, not proof of failure. This threshold is an assumption with room for observed scheduling delays and should be revisited against production timing. The status reflects the saved background sync only, not proof that a particular appointment was captured or matched. An error indicator does not disclose the provider error. No appointment filter, metric, attribution, permission or sync cadence changes.
+
 The current live behavior below predates the separate Calendar reconciliation foundation. That foundation is built locally and not live; it adds minimal retained appointment history without changing this page's current-count computation. Its background source read covers a rolling 90 calendar days back and 90 forward. Private on-demand inspection remains capped at 14 inclusive calendar days. The first source read captures only that bounded window; it does not invent older history, while captured history remains durable after it leaves the window. See [calendar-reconciliation.md](calendar-reconciliation.md).
 
 ## Block 025 — automatic manager counts; LIVE

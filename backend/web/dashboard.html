@@ -7383,6 +7383,7 @@
     @media (max-width:820px) { .followups-summary { grid-template-columns:1fr; }.followups-filters { grid-template-columns:1fr 1fr; }.followups-filters input { grid-column:1/-1; }.followups-hero { align-items:start; flex-direction:column; } }
 </style>
   <script src="/js/scout-auth.js"></script>
+  <script src="/js/scout-calendar-health.js"></script>
   <script src="/js/scout-calendar-account.js"></script>
   <script src="/js/scout-modal.js"></script>
   <link rel="stylesheet" href="/css/site-background.css">
@@ -10311,9 +10312,8 @@
         + '<button class="btn-fathom-primary" type="button" onclick="connectFathom()">Connect Fathom</button></div>');
     }
 
-    var calendar = stepHtml(false, 'Connect Google Calendar',
-      'Let your manager see how many appointments you have scheduled. Calendar details stay private.',
-      '<button class="btn-fathom-primary" type="button" onclick="location.assign(\'/calendar.html\')">Connect Google Calendar</button>');
+    var calendar = '<div class="gs-step"><div class="gs-step-body"><div class="gs-step-title">Connect Google Calendar</div>'
+      + '<div id="onboardingCalendarConnection">Checking connection… <a href="/calendar.html">Open Calendar</a></div></div></div>';
 
     // Step 3 — get calls graded. Connecting does NOT auto-sync, so this step carries
     // the action itself. Both Fathom and Zoom now have a real one-click sync.
@@ -10430,6 +10430,7 @@
       + coachingBriefHtml(a)
       + coachingSectionSummaryHtml(a) + '</div></div>';
       observeObservatoryLayout();
+    window.ScoutCalendarAccount.mount(document.getElementById('onboardingCalendarConnection'));
 
     // These lanes supply the concise cards and the already-established
     // objection coaching playbook. Performance remains on its dedicated page.
@@ -18881,19 +18882,20 @@
 
   function renderFollowups() {
     var content = document.getElementById('content');
+    var calendarLink = '<a class="obj-btn" href="/calendar.html">Connect or manage Google Calendar</a>';
     if (state.followups === null && !state.followupsLoading) loadFollowups(false);
     if (state.followups === null || state.followupsLoading) {
-      content.innerHTML = '<div class="load-state"><div class="spinner"></div></div>';
+      content.innerHTML = calendarLink + '<div class="load-state"><div class="spinner"></div></div>';
       return;
     }
     if (state.followups._error) {
-      content.innerHTML = '<div class="error">Could not load follow-up records. <button class="obj-btn" type="button" onclick="loadFollowups(true)">Retry</button></div>';
+      content.innerHTML = calendarLink + '<div class="error">Could not load follow-up records. <button class="obj-btn" type="button" onclick="loadFollowups(true)">Retry</button></div>';
       return;
     }
     var counts = state.followups.counts || { total: 0, follow_up: 0, closed: 0 };
     var filters = state.followupFilters || {};
     content.innerHTML = '<div class="followups-shell">'
-      + '<header class="followups-hero"><div><div class="followups-eyebrow">Your workspace</div><h1>Follow-Up Center</h1><p>Keep every active conversation and its close likelihood in one place.</p></div></header>'
+      + '<header class="followups-hero"><div><div class="followups-eyebrow">Your workspace</div><h1>Follow-Up Center</h1><p>Keep every active conversation and its close likelihood in one place.</p></div>' + calendarLink + '</header>'
       + '<section class="followups-summary">'
         + '<article class="followups-stat"><div class="followups-stat-label">Total records</div><div class="followups-stat-value">' + escapeHtml(String(counts.total || 0)) + '</div><div class="followups-stat-copy">Every recorded prospect, organized.</div></article>'
         + '<article class="followups-stat"><div class="followups-stat-label">Follow-ups</div><div class="followups-stat-value">' + escapeHtml(String(counts.follow_up || 0)) + '</div><div class="followups-stat-copy">Keep the next conversation moving.</div></article>'

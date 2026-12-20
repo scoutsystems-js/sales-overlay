@@ -32,12 +32,44 @@ test('OAuth state is expiring and single-use; tokens encrypted and never returne
   await service.complete(state, 'code');
   await assert.rejects(service.complete(state, 'code'), /invalid_state/);
   const status = await service.status('rep');
-  assert.deepEqual(status, { connected: true });
+  assert.deepEqual(status, { connected: true, last_sync_at: null, sync_error: false, sync_health: 'waiting' });
   assert.doesNotMatch(JSON.stringify(status), /access_token|refresh_token|refresh-secret|title_contains|snapshot/);
   assert.doesNotMatch(JSON.stringify(db.tables.google_calendar_connections), /"access"|"refresh"/);
   const pending = await service.begin('rep');
   db.tables.google_calendar_oauth_states[0].expires_at = '2020-01-01T00:00:00.000Z';
   await assert.rejects(service.complete(pending.state, 'code'), /invalid_state/);
+});
+
+test('calendar status reports sync health without exposing provider errors', async () => {
+  const { service, db } = setup();
+  await connect(service);
+  db.tables.google_calendar_connections[0].last_sync_at = '2026-12-20T00:40:42.000Z';
+  db.tables.google_calendar_connections[0].last_sync_error = 'private provider detail';
+  const status = await service.status('rep');
+  assert.equal(status.last_sync_at, '2026-12-20T00:40:42.000Z');
+  assert.equal(status.sync_error, true);
+  assert.doesNotMatch(JSON.stringify(status), /private provider detail/);
+});
+
+test('calendar sync health distinguishes first sync, delay, error, and invalid timestamps', async () => {
+  const { service, db } = setup();
+  await connect(service);
+  const connection = db.tables.google_calendar_connections[0];
+  const now = Date.now();
+  connection.connected_at = new Date(now - 1000).toISOString();
+  assert.equal((await service.status('rep')).sync_health, 'waiting');
+  connection.connected_at = new Date(now - 5 * 3600000).toISOString();
+  assert.equal((await service.status('rep')).sync_health, 'delayed');
+  connection.last_sync_at = new Date(now - 3600000).toISOString();
+  assert.equal((await service.status('rep')).sync_health, 'recent');
+  connection.last_sync_at = new Date(now - 5 * 3600000).toISOString();
+  assert.equal((await service.status('rep')).sync_health, 'delayed');
+  connection.last_sync_at = 'invalid';
+  assert.equal((await service.status('rep')).sync_health, 'unknown');
+  connection.last_sync_at = new Date(now + 3600000).toISOString();
+  assert.equal((await service.status('rep')).sync_health, 'unknown');
+  connection.last_sync_error = 'private detail';
+  assert.equal((await service.status('rep')).sync_health, 'error');
 });
 
 test('connecting a calendar automatically shares its appointment count with the rep’s current manager', async () => {

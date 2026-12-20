@@ -164,7 +164,19 @@ function createCalendarService(admin, google, config) {
       });
     },
     async status(userId) {
-      return { connected: Boolean(await get(userId)) };
+      const connection = await get(userId);
+      if (!connection) return { connected: false };
+      // The scheduled job runs roughly every two hours and can start late.
+      // Four hours is a warning threshold, not proof of a failed connection.
+      const reference = connection.last_sync_at || connection.connected_at;
+      const timestamp = Date.parse(reference);
+      const age = Date.now() - timestamp;
+      const syncHealth = connection.last_sync_error ? 'error'
+        : !Number.isFinite(timestamp) || age < 0 ? 'unknown'
+        : age > 4 * 60 * 60 * 1000 ? 'delayed'
+        : connection.last_sync_at ? 'recent' : 'waiting';
+      return { connected: true, last_sync_at: connection.last_sync_at || null,
+        sync_error: Boolean(connection.last_sync_error), sync_health: syncHealth };
     },
     async inspect(userId, range) {
       validateInspectionRange(range.from, range.to);

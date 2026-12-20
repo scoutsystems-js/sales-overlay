@@ -30,8 +30,14 @@
         var response = await fetch('/calendar/status', { headers: window.ScoutAuth.authHeader() });
         if (!response.ok) throw new Error('unavailable');
         var status = await response.json();
+        if (status.configured === false) {
+          host.innerHTML = '<p>Google Calendar setup is not enabled yet. <a href="/calendar.html">Open Calendar</a></p>';
+          return;
+        }
         if (status.connected) {
-          host.innerHTML = '<div class="conn-row"><div class="conn-left">Google Calendar</div><div class="conn-right"><a class="btn-fathom-secondary" href="/calendar.html">Manage Calendar</a></div></div>';
+          var health = window.ScoutCalendarHealth(status);
+          host.innerHTML = '<div class="conn-row"><div class="conn-left">Google Calendar connected. <span data-calendar-health></span></div><div class="conn-right"><a class="btn-fathom-secondary" href="/calendar.html">Manage Calendar</a></div></div>';
+          host.querySelector('[data-calendar-health]').textContent = health;
           return;
         }
         host.innerHTML = '<div class="conn-row"><div class="conn-left"><div>Google Calendar</div>'

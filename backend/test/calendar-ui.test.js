@@ -6,13 +6,57 @@ const path = require('node:path');
 const { renderComputed } = require('./helpers/electron-render');
 const web = path.join(__dirname, '../web');
 
-function html(connected = true) {
+function html(connected = true, health = {}) {
   const source = fs.readFileSync(path.join(web, 'calendar.html'), 'utf8');
   return source.replace(/<link[^>]+href="\/css\/[^>]+>/g, '')
+    .replace('<script src="/js/scout-calendar-health.js"></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar-health.js'), 'utf8') + '</script>')
     .replace('<script src="/js/scout-auth.js"></script>', `<script>window.__inspectionCalls=0;window.ScoutAuth={getSession:()=>({access_token:'test'}),authHeader:()=>({Authorization:'Bearer test'})};
-    window.fetch=async function(url){let data=url.includes('/inspection')?(window.__inspectionCalls++,{scheduled_ghl_appointment_count:1,from:'2026-09-10',to:'2026-09-16',calendar:{name:'Primary',time_zone:'America/New_York'},appointments:[{title:'<img src=x onerror=alert(1)>',description:'Created from GHL',status:'confirmed',event_type:'default',start:'2026-09-10T14:00:00.000Z',end:'2026-09-10T15:00:00.000Z',all_day:false,organizer:{email:'owner@example.com',self:true},creator:{email:'owner@example.com',self:true},attendees:[{email:'prospect@example.com',response_status:'accepted'}],source:{title:'HighLevel appointment',host:'app.gohighlevel.com'},conference:{type:'hangoutsMeet',name:'Google Meet'},extended_property_keys:{private:['calendarId','eventId','linkedCalendarId','userCalendarId','userId'],shared:[]},recurring:false}]}):url.includes('/status')?{configured:true,connected:${connected},connect_origin:location.origin}:{ok:true,revoked:true};return {ok:true,json:async()=>data}};</script>`)
+    window.fetch=async function(url){let data=url.includes('/inspection')?(window.__inspectionCalls++,{scheduled_ghl_appointment_count:1,from:'2026-09-10',to:'2026-09-16',calendar:{name:'Primary',time_zone:'America/New_York'},appointments:[{title:'<img src=x onerror=alert(1)>',description:'Created from GHL',status:'confirmed',event_type:'default',start:'2026-09-10T14:00:00.000Z',end:'2026-09-10T15:00:00.000Z',all_day:false,organizer:{email:'owner@example.com',self:true},creator:{email:'owner@example.com',self:true},attendees:[{email:'prospect@example.com',response_status:'accepted'}],source:{title:'HighLevel appointment',host:'app.gohighlevel.com'},conference:{type:'hangoutsMeet',name:'Google Meet'},extended_property_keys:{private:['calendarId','eventId','linkedCalendarId','userCalendarId','userId'],shared:[]},recurring:false}]}):url.includes('/status')?Object.assign({configured:true,connected:${connected},connect_origin:location.origin},${JSON.stringify(health)}):{ok:true,revoked:true};return {ok:true,json:async()=>data}};</script>`)
     .replace('<script src="/js/scout-calendar.js" defer></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar.js'), 'utf8') + '</script>')
     .replace('</head>', '<style>' + fs.readFileSync(path.join(web, 'css/style.css'), 'utf8') + fs.readFileSync(path.join(web, 'css/calendar.css'), 'utf8') + '</style></head>');
+}
+
+for (const [health, phrase] of [
+  [{sync_health:'waiting'}, /waiting for.*first.*sync/i],
+  [{sync_health:'recent',last_sync_at:'2026-12-20T00:40:42Z'}, /last successful.*sync/i],
+  [{sync_health:'delayed',last_sync_at:'2026-12-20T00:40:42Z'}, /sync may be delayed/i],
+  [{sync_health:'error',sync_error:true,last_sync_at:'2026-12-20T00:40:42Z'}, /sync needs attention/i],
+  [{sync_health:'unknown',last_sync_at:'invalid'}, /sync status unavailable/i],
+]) test('Calendar and Account render health ' + health.sync_health, () => {
+  const account = fs.readFileSync(path.join(web, 'js/scout-calendar-account.js'), 'utf8');
+  const page = html(true, health).replace('</body>', '<div id="accountHost"></div><script>' + account + ';window.ScoutCalendarAccount.mount(document.getElementById("accountHost"));</script></body>');
+  const result = renderComputed(page, `(async()=>{await new Promise(r=>setTimeout(r,100));return {calendar:document.getElementById('calendarConnection').textContent,account:document.getElementById('accountHost').textContent}})()`);
+  assert.match(result.calendar, phrase);
+  assert.match(result.account, phrase);
+  assert.doesNotMatch(result.calendar + result.account, /Invalid Date/);
+  if (health.sync_health === 'error') assert.match(result.calendar, /last successful.*sync/i);
+});
+
+test('Account distinguishes unavailable setup from a disconnected calendar', () => {
+  const account = fs.readFileSync(path.join(web, 'js/scout-calendar-account.js'), 'utf8');
+  const page = `<div id="disabled"></div><div id="disconnected"></div><script>
+    window.ScoutAuth={authHeader:()=>({})};let calls=0;
+    window.fetch=async()=>({ok:true,json:async()=>++calls===1?{configured:false,connected:false}:{configured:true,connected:false}});
+    ${account}
+    (async()=>{await window.ScoutCalendarAccount.mount(document.getElementById('disabled'));await window.ScoutCalendarAccount.mount(document.getElementById('disconnected'))})()
+  </script>`;
+  const result = renderComputed(page, `(async()=>{await new Promise(r=>setTimeout(r,80));return {disabled:document.getElementById('disabled').textContent,disabledButton:!!document.querySelector('#disabled button'),disconnectedButton:document.querySelector('#disconnected button')?.textContent}})()`);
+  assert.match(result.disabled, /not enabled yet/i);
+  assert.equal(result.disabledButton, false);
+  assert.match(result.disconnectedButton, /Connect Google Calendar/);
+});
+
+for (const followups of [null, {_error:'offline'}, {counts:{},records:[]}]) {
+  test('Follow-Up Center keeps Calendar reachable for ' + (followups === null ? 'loading' : followups._error ? 'error' : 'loaded'), () => {
+    const dashboard = fs.readFileSync(path.join(web, 'dashboard.html'), 'utf8');
+    const start = dashboard.indexOf('  function renderFollowups()');
+    const end = dashboard.indexOf('  // ═══ EOD Report view', start);
+    const source = dashboard.slice(start, end);
+    const page = '<div id="content"></div><script>var state={followups:' + JSON.stringify(followups) + ',followupsLoading:true,followupFilters:{}}; function loadFollowups(){} function renderFollowupRows(){} function escapeHtml(x){return x} function followupSortHeader(){return "<th></th>"}' + source + ';state.followupsLoading=' + (followups === null) + ';renderFollowups();</script>';
+    const result = renderComputed(page, `(()=>{const a=document.querySelector('#content a[href="/calendar.html"]');return a ? {text:a.textContent,href:a.getAttribute('href')} : null})()`);
+    assert.ok(result, 'Calendar link remains visible');
+    assert.match(result.text, /calendar/i);
+  });
 }
 
 for (const width of [1400, 390]) test('scheduled GHL appointments render safely at ' + width + 'px', () => {
@@ -93,6 +137,18 @@ test('Google Calendar is the onboarding step immediately after recording sources
   assert.match(card, /\/calendar\.html/);
 });
 
+test('onboarding Calendar uses a status-aware connection control, not an always-unchecked step', () => {
+  const dashboard = fs.readFileSync(path.join(web, 'dashboard.html'), 'utf8');
+  const start = dashboard.indexOf('  function getStartedCardHtml()');
+  const end = dashboard.indexOf('  function renderCoachingOverview', start);
+  const code = dashboard.slice(start, end);
+  const render = new Function('state', 'gsDismissed', 'isSelf', 'anySourceConnected', 'kbCanManage', 'gradeAllowed', 'gradingHandledByText', code + ';return getStartedCardHtml();');
+  const html = render({fathomStatus:{connected:false},zoomStatus:{connected:false},gradingBacklog:{}}, () => false, () => true, () => false, () => false, () => false, () => 'your manager');
+  assert.match(html, /id="onboardingCalendarConnection"/);
+  assert.match(html, /href="\/calendar\.html"/);
+  assert.match(dashboard, /ScoutCalendarAccount\.mount\(document\.getElementById\('onboardingCalendarConnection'\)\)/);
+});
+
 test('Account Connect click starts Google directly after showing private read-only use', () => {
   const accountScript = fs.readFileSync(path.join(web, 'js/scout-calendar-account.js'), 'utf8');
   const page = `<!doctype html><html><body><div id="host"></div><script>
@@ -139,6 +195,7 @@ test('a delayed inspection cannot redraw event details after Disconnect', () => 
   const source = fs.readFileSync(path.join(web, 'calendar.html'), 'utf8');
   const script = fs.readFileSync(path.join(web, 'js/scout-calendar.js'), 'utf8');
   const page = source.replace(/<link[^>]+href="\/css\/[^>]+>/g, '')
+    .replace('<script src="/js/scout-calendar-health.js"></script>', '<script>' + fs.readFileSync(path.join(web, 'js/scout-calendar-health.js'), 'utf8') + '</script>')
     .replace('<script src="/js/scout-auth.js"></script>', `<script>
       window.__connected=true;window.__release=null;window.ScoutAuth={getSession:()=>({access_token:'test'}),authHeader:()=>({Authorization:'Bearer test'})};
       window.scoutConfirm=async()=>true;
