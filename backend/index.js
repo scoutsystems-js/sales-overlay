@@ -172,6 +172,7 @@ app.use('/eod', eodRoutes);
 app.use('/zoom', zoomRoutes);
 app.use('/follow-ups', followupRoutes);
 app.use('/calendar', require('./routes/calendar'));
+app.use('/hubspot', require('./routes/hubspot').createHubSpotRouter());
 app.use('/scout-ai', require('./routes/scout-ai'));
 
 // Global error handler

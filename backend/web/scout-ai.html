@@ -23,6 +23,7 @@
     <div class="eyebrow">Scout AI</div>
     <h1>Scout AI</h1>
     <p class="intro">Ask about calls, objections, outcomes, and coaching evidence. Scout only answers from saved Scout data and shows the calls behind its answer.</p>
+    <details><summary>Check a HubSpot meeting</summary><form id="hubspotMeetingForm"><label for="hubspotProspect">Prospect’s full name</label> <input id="hubspotProspect" maxlength="200" required><button type="submit">Check HubSpot</button></form><p id="hubspotMeetingResult" role="status"></p></details>
     <section id="result" aria-live="polite"></section>
     <form class="ask" id="askForm">
       <textarea id="question" aria-label="Ask Scout AI" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" maxlength="1500" placeholder="Ask Scout… for example: What is Josh’s close rate when a spouse objection comes up?"></textarea>
@@ -30,6 +31,7 @@
       <div class="ask-footer"><span class="range">Default range: last 30 days</span><button id="askButton" type="submit">Ask Scout</button></div>
     </form>
   </main>
+  <script src="/js/scout-hubspot-meeting.js"></script>
   <script>
     (function () {
       var STORAGE_KEY = 'scout_session_v1';

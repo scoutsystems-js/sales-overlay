@@ -7385,6 +7385,8 @@
   <script src="/js/scout-auth.js"></script>
   <script src="/js/scout-calendar-health.js?v=calendar-health-20261220"></script>
   <script src="/js/scout-calendar-account.js?v=calendar-health-20261220"></script>
+  <script src="/js/scout-hubspot-account.js"></script>
+  <script src="/js/scout-hubspot-call-status.js"></script>
   <script src="/js/scout-modal.js"></script>
   <link rel="stylesheet" href="/css/site-background.css">
 </head>
@@ -10313,7 +10315,7 @@
     }
 
     var calendar = '<div class="gs-step"><div class="gs-step-body"><div class="gs-step-title">Connect Google Calendar</div>'
-      + '<div id="onboardingCalendarConnection">Checking connection… <a href="/calendar.html">Open Calendar</a></div></div></div>';
+      + '<div id="onboardingCalendarConnection">Checking connection… <a href="/calendar.html">Open Calendar</a></div><div id="onboardingHubSpotConnection"></div></div></div>';
 
     // Step 3 — get calls graded. Connecting does NOT auto-sync, so this step carries
     // the action itself. Both Fathom and Zoom now have a real one-click sync.
@@ -10431,6 +10433,7 @@
       + coachingSectionSummaryHtml(a) + '</div></div>';
       observeObservatoryLayout();
     window.ScoutCalendarAccount.mount(document.getElementById('onboardingCalendarConnection'));
+    window.ScoutHubSpotAccount.mount(document.getElementById('onboardingHubSpotConnection'));
 
     // These lanes supply the concise cards and the already-established
     // objection coaching playbook. Performance remains on its dedicated page.
@@ -18708,7 +18711,7 @@
 
     content.innerHTML =
         '<div class="section fade-in observatory-account-section observatory-account-profile"><div class="section-header"><h2>Profile</h2></div>' + profileBody + '</div>'
-      + '<div class="section fade-in observatory-account-section" id="connectionsSection"><div class="section-header"><h2>Connections</h2></div>' + renderConnectionsSectionHtml() + '<div id="calendarConnection">Loading Google Calendar…</div></div>'
+      + '<div class="section fade-in observatory-account-section" id="connectionsSection"><div class="section-header"><h2>Connections</h2></div>' + renderConnectionsSectionHtml() + '<div id="calendarConnection">Loading Google Calendar…</div><div id="hubspotConnection"></div></div>'
       + '<div class="section fade-in observatory-account-section"><div class="section-header"><h2>Password</h2></div>' + passwordBody + '</div>'
       + '<div class="section fade-in observatory-account-section"><div class="section-header"><h2>Offer</h2></div>' + offerBody
         + priceFieldHtml(a) + '</div>'
@@ -18746,6 +18749,7 @@
        writes into #supportMine, which this render just created. */
     loadMyTickets();
     window.ScoutCalendarAccount.mount(document.getElementById('calendarConnection'));
+    window.ScoutHubSpotAccount.mount(document.getElementById('hubspotConnection'));
   }
 
   // Scroll the #account Connections section into view and pulse the Zoom row, so
@@ -21740,6 +21744,7 @@
     // follow_up/no_show/pre-v4 calls, so those pages simply start at the notice.
     content.innerHTML = header
       + renderWhyOutcomeSectionHtml(review)
+      + '<div id="hubspotCallStatus"></div>'
       // 7d sits directly under the verdict: the verdict says what happened,
       // this says which ground would have changed it. Renders '' unless the
       // server verified all three claims, so it never leaves an empty shell.
@@ -21750,6 +21755,7 @@
         + renderGradesSectionHtml(review)
         + renderEodNotesSectionHtml(review)
       + '</div>';
+    window.ScoutHubSpotCallStatus.mount(document.getElementById('hubspotCallStatus'),callId);
   }
 
   // ─── "Why this call closed / didn't close" — causal evidence ──────────
