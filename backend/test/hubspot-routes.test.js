@@ -22,10 +22,10 @@ test('status requires a current active team administrator and remains unavailabl
   const url = await fixture(t);
   assert.equal((await fetch(url+'/status')).status,401);
   for (const id of ['inactive','missing']) assert.equal((await fetch(url+'/status',{headers:{Authorization:id}})).status,403);
-  assert.equal((await fetch(url+'/status',{headers:{Authorization:'rep'}})).status,503);
+  assert.equal((await fetch(url+'/status',{headers:{Authorization:'rep'}})).status,403);
   const response = await fetch(url+'/status',{headers:{Authorization:'admin'}});
-  assert.equal(response.status,503);
-  assert.equal((await response.json()).code,'hubspot_unavailable');
+  assert.equal(response.status,403);
+  assert.equal((await response.json()).code,'hubspot_forbidden');
   assert.equal((await fetch(url+'/status?team=other',{headers:{Authorization:'admin'}})).status,403);
   const error = await fetch(url+'/status',{headers:{Authorization:'error'}});
   assert.equal(error.status,503);
@@ -47,6 +47,32 @@ test('connect, callback, refresh and disconnect do not operate while lifecycle i
   const url = await fixture(t);
   for (const [method, route] of [['POST','/connect'],['GET','/callback'],['POST','/refresh'],['DELETE','/connection']]) {
     const response = await fetch(url+route,{method, headers:{Authorization:'admin'}});
-    assert.equal(response.status,503);
+    assert.equal(response.status,route==='/callback'?503:403);
   }
+});
+
+test('pilot requires explicit team and user allowlist and denies everyone else at routes', async t => {
+  const keys=['HUBSPOT_ENABLED','HUBSPOT_CLIENT_ID','HUBSPOT_CLIENT_SECRET','HUBSPOT_REDIRECT_URI','HUBSPOT_TOKEN_KEY','HUBSPOT_PILOT_TEAM_ID','HUBSPOT_PILOT_USER_IDS'];
+  const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  t.after(()=>{for(const k of keys) previous[k]===undefined?delete process.env[k]:process.env[k]=previous[k];});
+  const team='11111111-1111-4111-8111-111111111111', closer='22222222-2222-4222-8222-222222222222', other='33333333-3333-4333-8333-333333333333';
+  Object.assign(process.env,{HUBSPOT_ENABLED:'true',HUBSPOT_CLIENT_ID:'fixture',HUBSPOT_CLIENT_SECRET:'fixture',HUBSPOT_REDIRECT_URI:'https://scout.example/hubspot/callback',HUBSPOT_TOKEN_KEY:Buffer.alloc(32,7).toString('base64'),HUBSPOT_PILOT_TEAM_ID:team,HUBSPOT_PILOT_USER_IDS:team+','+closer});
+  const profiles={ [team]:{user_id:team,role:'manager',active:true}, [closer]:{user_id:closer,role:'user',active:true,managed_by:team}, [other]:{user_id:other,role:'user',active:true,managed_by:team} };
+  const app=express();app.use('/hubspot',createHubSpotRouter({authenticate:(req,res,next)=>{req.user={id:req.get('Authorization')};next();},profile:async id=>profiles[id]||null,runtime:()=>({config:{},store:{status:async()=>null},provider:{}})}));
+  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port+'/hubspot';
+  const request=(path,id)=>fetch(url+path,{headers:{Authorization:id}});
+  assert.equal((await (await request('/availability',team)).json()).available,true);
+  assert.equal((await (await request('/availability',closer)).json()).available,true);
+  assert.equal((await (await request('/availability',other)).json()).available,false);
+  assert.equal((await request('/status',other)).status,403);
+  profiles[closer].managed_by=other;
+  assert.equal((await request('/status',closer)).status,403);
+  process.env.HUBSPOT_PILOT_USER_IDS=team+',invalid';
+  assert.equal((await (await request('/availability',team)).json()).available,false);
+  assert.equal((await request('/status',team)).status,403);
+  process.env.HUBSPOT_PILOT_USER_IDS=team+','+closer;
+  process.env.HUBSPOT_ENABLED='false';
+  assert.equal((await (await request('/availability',team)).json()).available,false);
+  assert.equal((await fetch(url+'/callback')).status,503);
 });

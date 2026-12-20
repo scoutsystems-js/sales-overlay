@@ -12,12 +12,29 @@ const { meetingEvidence } = require('../lib/hubspot-meeting-evidence');
 const { matchCallMeeting } = require('../lib/hubspot-call-match');
 const teamRoutes = require('./team');
 const COOKIE = 'scout_hubspot_browser';
-const HUBSPOT_RELEASE_READY = false;
 const secret = /^[A-Za-z0-9_-]{43}$/;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function createHubSpotRouter(options = {}) {
   const router = express.Router();
   const authenticate = options.authenticate || requireAuth;
+  // A pilot requires a single team and an explicit list of its permitted users.
+  // Neither the flag nor a malformed/empty allowlist can enable access alone.
+  const pilotPolicy = options.pilotPolicy || (() => {
+    try {
+      readHubSpotConfig();
+      const team=process.env.HUBSPOT_PILOT_TEAM_ID;
+      const users=(process.env.HUBSPOT_PILOT_USER_IDS || '').split(',').map(x=>x.trim());
+      if (!uuid.test(team || '') || !users.length || users.some(id=>!uuid.test(id))) return null;
+      return {team,users};
+    } catch (_) { return null; }
+  });
+  const allowedActor = actor => {
+    if (options.pilotAllowed) return options.pilotAllowed(actor);
+    const policy=pilotPolicy();
+    const team=actor.role==='user' && actor.managed_by ? actor.managed_by : actor.user_id;
+    return !!policy && policy.team===team && policy.users.includes(actor.user_id);
+  };
   let database;
   const db = options.database || (() => {
     if (!database) {
@@ -32,9 +49,7 @@ function createHubSpotRouter(options = {}) {
     return result.data;
   });
   const runtime = options.runtime || (() => {
-    // This release gate remains closed until the real migration and isolation
-    // checks have passed; configuration alone cannot enable the connector.
-    if (!HUBSPOT_RELEASE_READY) throw new Error('hubspot_not_ready');
+    if (!pilotPolicy()) throw new Error('hubspot_not_ready');
     const config=readHubSpotConfig();
     const store=createHubSpotLifecycleStore(db(),config.key);
     const provider=createHubSpotOAuth(config);
@@ -44,7 +59,7 @@ function createHubSpotRouter(options = {}) {
   });
   const okActor = async id => {
     const actor = await profile(id);
-    return !!(actor && actor.user_id === id && actor.active === true && ['user','manager','owner'].includes(actor.role));
+    return !!(actor && actor.user_id === id && actor.active === true && ['user','manager','owner'].includes(actor.role) && allowedActor(actor));
   };
   const run = handler => async (req,res) => {
     res.set('Cache-Control','no-store');
@@ -55,6 +70,10 @@ function createHubSpotRouter(options = {}) {
     try {
       const actor=req.user && await profile(req.user.id);
       if (!actor || actor.user_id!==req.user.id || actor.active!==true || !['user','manager','owner'].includes(actor.role) || (req.query.team && req.query.team !== req.user.id)) return res.status(403).json({code:'hubspot_forbidden'});
+      if (!allowedActor(actor)) {
+        if (req.path === '/availability') return res.set('Cache-Control','no-store').json({available:false});
+        return res.status(403).json({code:'hubspot_forbidden'});
+      }
       req.user.role=actor.role;req.hubspotTeam=actor.role==='user' && actor.managed_by ? actor.managed_by : actor.user_id;
       req.hubspotShared=actor.role==='user' && !!actor.managed_by;next();
     } catch (_) { res.status(503).json({code:'hubspot_unavailable'}); }
@@ -68,6 +87,7 @@ function createHubSpotRouter(options = {}) {
   const originOk = (req,config) => req.get('origin') === new URL(config.redirectUri).origin;
   const cookieOptions = {httpOnly:true,secure:true,sameSite:'lax',path:'/hubspot',maxAge:600000};
   const prepared = () => {
+    if (!pilotPolicy()) throw new Error('hubspot_not_ready');
     const x = runtime();
     if (!x || !x.config || !x.store || !x.provider) throw new Error('unavailable');
     return x;
@@ -82,9 +102,8 @@ function createHubSpotRouter(options = {}) {
       return reader?.access ? (await reader.access(req.hubspotTeam,req.user.id)).ownerId : await store.closerIdentity(req.hubspotTeam,req.user.id);
     } catch (_) { return null; }
   }
-  // UI availability follows the same hard-coded release gate as the runtime.
   router.get('/availability', authenticate, gate, run(async (_req,res) => {
-    res.json({available:HUBSPOT_RELEASE_READY});
+    res.json({available:true});
   }));
   router.get('/callback', run(async (_req,res) => {
     prepared();
